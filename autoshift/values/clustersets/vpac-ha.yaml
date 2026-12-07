@@ -9,7 +9,7 @@
 # lvms-vpac-local) for pinned relay disks, which never move and need no replication.
 # Note: LVMS and ODF on the same cluster is not explicitly supported by Red Hat (plan risk R-13).
 #
-# Not enabled yet (pending autoshift work): nmstate process-bus bridges, ptp, far/nhc,
+# Not enabled yet (pending autoshift work): ptp, far/nhc,
 # machine-config passthrough, sriov.
 # ==============================================================================
 managedClusterSets:
@@ -28,6 +28,8 @@ managedClusterSets:
       odf-ocs-storage-replicas: '3'
       odf-default-storageclass: 'ocs-storagecluster-ceph-rbd'
       lvm: 'true'                              # relay disks, config.lvm.lvmCluster per cluster
+      # Host networking for VM networks: station trunk bridge, process-bus bridges (per cluster)
+      nmstate: 'true'
       # CPU isolation, RT kernel, hugepages (full-mode PerformanceProfile per cluster)
       workload-partitioning: 'true'
     config:
