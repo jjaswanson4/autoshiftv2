@@ -33,5 +33,11 @@ managedClusterSets:
       # CPU isolation, RT kernel, hugepages (full-mode PerformanceProfile per cluster)
       workload-partitioning: 'true'
     config:
+      virt:
+        # The workload-partitioning policy always names its PerformanceProfile workload-partitioning,
+        # so the Node Tuning Operator's RuntimeClass is performance-workload-partitioning. With it,
+        # CRI-O honours the relay pods' cpu-load-balancing / cpu-quota / irq-load-balancing
+        # annotations.
+        defaultRuntimeClass: performance-workload-partitioning
       storageNodes:
         infraRole: false                       # control-plane nodes: don't add the infra role
