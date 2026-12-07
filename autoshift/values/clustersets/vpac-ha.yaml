@@ -1,0 +1,35 @@
+# ==============================================================================
+# vPAC HA: compact 3-node bare metal clusters running virtual protection relays
+# ==============================================================================
+# Plan and rationale: https://github.com/RedHatEdge/openshift-vpac (docs/PLAN.md §4, D-12).
+# Site-specific values (disk paths, CPU layout, hugepages) go in clusters/<cluster>.yaml.
+#
+# Storage layout (D-12): ODF on all but one data NVMe per node (via LSO LocalVolumes with exact
+# paths) for VMs that can live-migrate; LVM Storage on the held-back NVMe (StorageClass
+# lvms-vpac-local) for pinned relay disks, which never move and need no replication.
+# Note: LVMS and ODF on the same cluster is not explicitly supported by Red Hat (plan risk R-13).
+#
+# Not enabled yet (pending autoshift work): nmstate process-bus bridges, ptp, far/nhc,
+# machine-config passthrough, sriov.
+# ==============================================================================
+managedClusterSets:
+  vpac-ha:
+    labels:
+      # OpenShift Virtualization
+      virt: 'true'
+      # Storage: every control-plane node is an ODF storage node (compact)
+      storage-nodes: '3'
+      storage-nodes-provider: baremetal
+      local-storage: 'true'
+      odf: 'true'
+      odf-multi-cloud-gateway: standard        # full ODF, not MCG only
+      odf-resource-profile: lean               # 16-core nodes
+      odf-ocs-storage-count: '3'               # one device set per data NVMe given to ODF
+      odf-ocs-storage-replicas: '3'
+      odf-default-storageclass: 'ocs-storagecluster-ceph-rbd'
+      lvm: 'true'                              # relay disks, config.lvm.lvmCluster per cluster
+      # CPU isolation, RT kernel, hugepages (full-mode PerformanceProfile per cluster)
+      workload-partitioning: 'true'
+    config:
+      storageNodes:
+        infraRole: false                       # control-plane nodes: don't add the infra role
