@@ -4,6 +4,8 @@
 #   2. Helm lint — when chart files change
 #   3. Policy validation (go test) — when policies/values/tools change:
 #        helm render + hub template resolution + spoke template resolution + label contract
+#      The imageset generator tests run only when the generator or its tests change: they take
+#      minutes, and CI runs every package on every push.
 set -euo pipefail
 
 REPO_ROOT=$(git rev-parse --show-toplevel)
@@ -12,7 +14,7 @@ CHANGED=$(git diff --cached --name-only)
 # ── 1. Secret scan ────────────────────────────────────────────────────────────
 if command -v gitleaks &>/dev/null; then
   echo "pre-commit: scanning for secrets..."
-  gitleaks protect --staged --redact --no-banner -s "$REPO_ROOT" || {
+  gitleaks git --pre-commit --staged --redact --no-banner "$REPO_ROOT" || {
     echo "pre-commit: gitleaks found potential secrets — commit blocked" >&2
     exit 1
   }
@@ -24,46 +26,59 @@ fi
 
 # ── 2. Helm lint on changed charts ───────────────────────────────────────────
 if command -v helm &>/dev/null; then
-  declare -A charts_to_lint
+  # Newline-delimited then sort -u, rather than an associative array: macOS ships
+  # bash 3.2, where `declare -A` is a syntax error and aborts the whole hook.
+  charts_to_lint=""
 
   while IFS= read -r f; do
     case "$f" in
       autoshift/*)
-        charts_to_lint["$REPO_ROOT/autoshift"]=1
+        charts_to_lint="$charts_to_lint$REPO_ROOT/autoshift\n"
         ;;
       policies/*/*)
         # policies/<category>/<chart>/...  → lint policies/<category>/<chart>
         chart_dir=$(echo "$f" | cut -d/ -f1-3)
         if [ -f "$REPO_ROOT/$chart_dir/Chart.yaml" ]; then
-          charts_to_lint["$REPO_ROOT/$chart_dir"]=1
+          charts_to_lint="$charts_to_lint$REPO_ROOT/$chart_dir\n"
         fi
         ;;
     esac
   done <<< "$CHANGED"
 
-  if [ ${#charts_to_lint[@]} -gt 0 ]; then
-    echo "pre-commit: linting ${#charts_to_lint[@]} chart(s)..."
-    for chart in "${!charts_to_lint[@]}"; do
-      helm lint "$chart" --quiet || {
+  charts_to_lint=$(printf "%b" "$charts_to_lint" | sort -u | sed '/^$/d')
+
+  if [ -n "$charts_to_lint" ]; then
+    echo "pre-commit: linting $(printf '%s\n' "$charts_to_lint" | wc -l | tr -d ' ') chart(s)..."
+    while IFS= read -r chart; do
+      # The autoshift chart has no values.yaml; its values live in autoshift/values/.
+      # Linting it bare renders an unconfigured chart and trips its own validation.
+      lint_values=""
+      if [ "$chart" = "$REPO_ROOT/autoshift" ]; then
+        lint_values="-f $REPO_ROOT/autoshift/values/global.yaml"
+      fi
+      helm lint "$chart" --quiet $lint_values || {
         echo "pre-commit: helm lint failed for $chart" >&2
         exit 1
       }
-    done
+    done <<< "$charts_to_lint"
   fi
 fi
 
 # ── 3. Policy validation (go test) ───────────────────────────────────────────
-# Runs on any change to policies, values, or tools.
-# Unit tests: label/contract parsing logic.
-# Integration tests: helm render → hub template resolution → spoke template
-#   resolution → label contract check (all charts, all categories).
+# Runs on any change to policies, values, or tools. One run with -tags integration covers both the
+# unit tests and the pipeline: helm render → hub template resolution → spoke template resolution →
+# label contract check (all charts, all categories).
 if command -v go &>/dev/null && command -v helm &>/dev/null; then
   needs_lint=false
+  needs_imageset=false
   while IFS= read -r f; do
     case "$f" in
+      scripts/generate-imageset-config.sh|tools/internal/imageset/*)
+        needs_lint=true
+        needs_imageset=true
+        ;;
       policies/*|autoshift/values/*|tools/*)
         needs_lint=true
-        break
         ;;
     esac
   done <<< "$CHANGED"
@@ -80,10 +95,15 @@ if command -v go &>/dev/null && command -v helm &>/dev/null; then
       echo "pre-commit: WARNING - kustomize/PolicyGenerator not found; run 'make install-policy-generator'" >&2
       echo "           (kustomize/PolicyGenerator policies will fail to render without it)" >&2
     fi
-    echo "pre-commit: running unit tests..."
     cd "$REPO_ROOT/tools"
-    go test ./... -count=1
-    echo "pre-commit: running policy validation (helm + kustomize render + hub/spoke resolution + label contract)..."
-    go test -tags integration ./... -count=1
+    if $needs_imageset; then
+      packages=$(go list ./...)
+    else
+      packages=$(go list ./... | grep -v '/internal/imageset$')
+    fi
+    echo "pre-commit: running policy validation (unit tests + helm + kustomize render + hub/spoke resolution + label contract)..."
+    # Word splitting is intended: one argument per package.
+    # shellcheck disable=SC2086
+    go test -tags integration $packages -count=1
   fi
 fi

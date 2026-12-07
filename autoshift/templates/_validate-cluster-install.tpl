@@ -3,15 +3,69 @@ Validate disconnected config block.
 Called with dict "path" (string prefix for errors) "config" (the disconnected dict).
 Returns newline-separated error strings (empty string = no errors).
 */}}
+{{/*
+Validate an osImages list. Called with dict "path" (full field prefix for errors) "images" (list).
+Shared so config.acm.provisioning.osImages and the deprecated disconnected.osImages agree.
+*/}}
+{{- define "autoshift.validate-os-images" -}}
+  {{- $path := .path -}}
+  {{- $validOsImageKeys := list "openshiftVersion" "version" "cpuArchitecture" "url" "rootFSUrl" -}}
+  {{- range $idx, $img := (.images | default list) -}}
+    {{- range $key, $_ := $img -}}
+      {{- if not (has $key $validOsImageKeys) }}
+{{ printf "%s[%d].%s is not a recognized field (valid: %s)" $path $idx $key (join ", " $validOsImageKeys) }}
+      {{- end -}}
+    {{- end -}}
+    {{- if not (index $img "openshiftVersion") }}
+{{ printf "%s[%d].openshiftVersion is required" $path $idx }}
+    {{- end -}}
+    {{- if not (index $img "version") }}
+{{ printf "%s[%d].version is required (RHCOS version string)" $path $idx }}
+    {{- end -}}
+    {{- if not (index $img "url") }}
+{{ printf "%s[%d].url is required (path to RHCOS live ISO)" $path $idx }}
+    {{- end -}}
+  {{- end -}}
+{{- end -}}
+
+{{/*
+Validate acm.provisioning.annotations and acm.provisioning.assistedServiceConfig.
+Called with dict "path" (string prefix for errors) "provisioning" (the acm.provisioning dict).
+Both become string maps on the cluster. An unquoted true or 1000000 would not stay a string.
+*/}}
+{{- define "autoshift.validate-acm-provisioning-maps" -}}
+  {{- $path := .path -}}
+  {{- $provisioning := .provisioning -}}
+  {{- $cmAnnotation := "unsupported.agent-install.openshift.io/assisted-service-configmap" -}}
+  {{- $cmName := "assisted-service-config" -}}
+  {{- range $field := (list "annotations" "assistedServiceConfig") -}}
+    {{- $entries := (index $provisioning $field) -}}
+    {{- if kindIs "map" $entries -}}
+      {{- range $key, $value := $entries -}}
+        {{- if not (kindIs "string" $value) }}
+{{ printf "%s: acm.provisioning.%s.%s must be a quoted string" $path $field $key }}
+        {{- end -}}
+      {{- end -}}
+    {{- else if not (kindIs "invalid" $entries) }}
+{{ printf "%s: acm.provisioning.%s must be a map of strings" $path $field }}
+    {{- end -}}
+  {{- end -}}
+  {{- if and (kindIs "map" $provisioning.annotations) $provisioning.assistedServiceConfig -}}
+    {{- if ne (toString (dig $cmAnnotation $cmName $provisioning.annotations)) $cmName }}
+{{ printf "%s: acm.provisioning.annotations sets %s to another ConfigMap while assistedServiceConfig is set; remove one" $path $cmAnnotation }}
+    {{- end -}}
+  {{- end -}}
+{{- end -}}
+
 {{- define "autoshift.validate-disconnected" -}}
   {{- $path := .path -}}
   {{- $disconnected := .config -}}
-  {{- $validDisconnectedKeys := list "mirrorRegistry" "useIDMS" "disableDefaultCatalogs" "catalogs" "osImages" -}}
+  {{- $validDisconnectedKeys := list "mirrorRegistry" "useIDMS" "disableDefaultCatalogs" "catalogs" "osImages" "releaseSignatures" -}}
+  {{- $validSignatureKeys := list "version" "digest" "signatures" -}}
   {{- $validMirrorRegKeys := list "host" "path" "ca" "caRef" "mirrors" "tagMirrors" "releaseImage" -}}
   {{- $validMirrorEntryKeys := list "source" "mirror" -}}
   {{- $validCaRefKeys := list "name" "key" "namespace" -}}
   {{- $validCatalogKeys := list "source" "imagePath" "tag" "publisher" "displayName" "updateInterval" -}}
-  {{- $validOsImageKeys := list "openshiftVersion" "version" "cpuArchitecture" "url" "rootFSUrl" -}}
   {{- range $key, $_ := $disconnected -}}
     {{- if not (has $key $validDisconnectedKeys) }}
 {{ printf "%s: disconnected.%s is not a recognized field (valid: %s)" $path $key (join ", " $validDisconnectedKeys) }}
@@ -67,8 +121,26 @@ Returns newline-separated error strings (empty string = no errors).
 {{ printf "%s: disconnected.mirrorRegistry.caRef.key is required" $path }}
     {{- end -}}
   {{- end -}}
-  {{- if and (gt (len $mirrorEntries) 0) (not (or $mirrorReg.ca $mirrorReg.caRef)) }}
-{{ printf "%s: disconnected.mirrorRegistry.ca or caRef is required when sources are defined" $path }}
+  {{- $signatureList := list -}}
+  {{- if hasKey $disconnected "releaseSignatures" -}}
+    {{- if kindIs "slice" $disconnected.releaseSignatures -}}
+      {{- $signatureList = $disconnected.releaseSignatures -}}
+    {{- else }}
+{{ printf "%s: disconnected.releaseSignatures must be a list; set [] for none" $path }}
+    {{- end -}}
+  {{- end -}}
+  {{- range $idx, $entry := $signatureList -}}
+    {{- range $key, $_ := $entry -}}
+      {{- if not (has $key $validSignatureKeys) }}
+{{ printf "%s: disconnected.releaseSignatures[%d].%s is not a recognized field (valid: %s)" $path $idx $key (join ", " $validSignatureKeys) }}
+      {{- end -}}
+    {{- end -}}
+    {{- if not (regexMatch "^sha256:[a-f0-9]{64}$" (toString (index $entry "digest" | default ""))) }}
+{{ printf "%s: disconnected.releaseSignatures[%d].digest must be sha256: followed by 64 lowercase hex characters" $path $idx }}
+    {{- end -}}
+    {{- if not (index $entry "signatures") }}
+{{ printf "%s: disconnected.releaseSignatures[%d].signatures needs at least one signature" $path $idx }}
+    {{- end -}}
   {{- end -}}
   {{- $catalogs := ($disconnected.catalogs | default list) -}}
   {{- if and (gt (len $catalogs) 0) (not $mirrorReg.host) }}
@@ -90,22 +162,7 @@ Returns newline-separated error strings (empty string = no errors).
 {{ printf "%s: disconnected.catalogs[%d].tag is required" $path $idx }}
     {{- end -}}
   {{- end -}}
-  {{- range $idx, $img := ($disconnected.osImages | default list) -}}
-    {{- range $key, $_ := $img -}}
-      {{- if not (has $key $validOsImageKeys) }}
-{{ printf "%s: disconnected.osImages[%d].%s is not a recognized field (valid: %s)" $path $idx $key (join ", " $validOsImageKeys) }}
-      {{- end -}}
-    {{- end -}}
-    {{- if not (index $img "openshiftVersion") }}
-{{ printf "%s: disconnected.osImages[%d].openshiftVersion is required" $path $idx }}
-    {{- end -}}
-    {{- if not (index $img "version") }}
-{{ printf "%s: disconnected.osImages[%d].version is required (RHCOS version string)" $path $idx }}
-    {{- end -}}
-    {{- if not (index $img "url") }}
-{{ printf "%s: disconnected.osImages[%d].url is required (path to RHCOS live ISO)" $path $idx }}
-    {{- end -}}
-  {{- end -}}
+  {{- include "autoshift.validate-os-images" (dict "path" (printf "%s: disconnected.osImages" $path) "images" ($disconnected.osImages | default list)) -}}
 {{- end -}}
 
 {{/*
@@ -125,8 +182,38 @@ Returns newline-separated error strings (empty string = no errors).
 {{ printf "%s: workloadPartitioning.%s is not a recognized field (valid: %s)" $path $key (join ", " $validWpKeys) }}
     {{- end -}}
   {{- end -}}
-  {{- $hasPerformanceProfile := (index $wp "performanceProfile" | default dict) -}}
-  {{- if not (gt (len (keys $hasPerformanceProfile)) 0) -}}
+  {{- /* Full mode (performanceProfile) and simple mode (the other keys) are exclusive within one
+         block. rendered-config deep-merges blocks, so a cluster may still set performanceProfile
+         under a clusterset that uses simple mode; the policy lets performanceProfile win there. */ -}}
+  {{- if hasKey $wp "performanceProfile" -}}
+    {{- $pp := index $wp "performanceProfile" -}}
+    {{- range $key := (list "reservedCpus" "isolatedCpus" "nodeSelector" "machineConfigPoolSelector" "numaTopology" "realTimeKernel" "globallyDisableIrqLoadBalancing" "hugepages") -}}
+      {{- if hasKey $wp $key }}
+{{ printf "%s: workloadPartitioning.%s cannot be combined with workloadPartitioning.performanceProfile; use one mode" $path $key }}
+      {{- end -}}
+    {{- end -}}
+    {{- if not (kindIs "map" $pp) }}
+{{ printf "%s: workloadPartitioning.performanceProfile must be a map with a spec" $path }}
+    {{- else -}}
+      {{- range $key, $_ := $pp -}}
+        {{- /* Fork compat (not upstream): name is allowed, see the workload-partitioning manifest. */ -}}
+        {{- if not (has $key (list "spec" "annotations" "name")) }}
+{{ printf "%s: workloadPartitioning.performanceProfile.%s is not a recognized field (valid: spec, annotations, name)" $path $key }}
+        {{- end -}}
+      {{- end -}}
+      {{- $ppSpec := index $pp "spec" -}}
+      {{- if not (kindIs "map" $ppSpec) }}
+{{ printf "%s: workloadPartitioning.performanceProfile.spec is required and must be a map" $path }}
+      {{- else -}}
+        {{- if not (and (dig "cpu" "reserved" "" $ppSpec) (dig "cpu" "isolated" "" $ppSpec)) }}
+{{ printf "%s: workloadPartitioning.performanceProfile.spec.cpu.reserved and .isolated are required" $path }}
+        {{- end -}}
+        {{- if not (dig "nodeSelector" dict $ppSpec) }}
+{{ printf "%s: workloadPartitioning.performanceProfile.spec.nodeSelector is required" $path }}
+        {{- end -}}
+      {{- end -}}
+    {{- end -}}
+  {{- else -}}
   {{- if and (index $wp "reservedCpus") (not (index $wp "isolatedCpus")) }}
 {{ printf "%s: workloadPartitioning.isolatedCpus is required when reservedCpus is set" $path }}
   {{- end -}}
@@ -169,13 +256,13 @@ Collects all errors and reports them together.
 {{- define "autoshift.validate-cluster-install" -}}
 
 {{/* ===== Valid key lists — add new fields here ===== */}}
-{{- $validCiKeys := list "createCluster" "platform" "baseDomain" "openshiftVersion" "cpuArch" "clusterImageSet" "openshiftChannel" "controlPlaneAgents" "workerAgents" "apiVip" "ingressVip" "mastersSchedulable" "cpuPartitioning" "fips" "installAttemptsLimit" "pullSecretRef" "bmcCredentialRef" "bmcEndpoint" "secretSourceNamespace" "sshPublicKey" "sshPublicKeyRef" "ntpSources" "klusterletAddons" }}
+{{- $validCiKeys := list "createCluster" "platform" "baseDomain" "openshiftVersion" "cpuArch" "clusterImageSet" "openshiftChannel" "controlPlaneAgents" "workerAgents" "apiVip" "ingressVip" "mastersSchedulable" "cpuPartitioning" "fips" "installAttemptsLimit" "pullSecretRef" "bmcCredentialRef" "bmcEndpoint" "secretSourceNamespace" "sshPublicKey" "sshPublicKeyRef" "ntpSources" "klusterletAddons" "diskPartitions" }}
 {{- $validHostKeys := list "role" "bmcIP" "bmcPrefix" "bmcEndpoint" "bmcCredentialRef" "bootMACAddress" "primaryMac" "rootDeviceHints" "interfaces" "networking" }}
 {{- $validNetworkingKeys := list "clusterNetwork" "machineNetwork" "serviceNetwork" "interfaces" "routes" "dns" "ovsBridges" "ovnMappings" "nodeSelector" }}
 {{- $validInterfaceKeys := list "type" "name" "state" "mode" "mtu" "mac" "miimon" "ports" "ipv4" "ipv6" "id" "base" }}
 {{- $validRouteKeys := list "destination" "gateway" "interface" "metric" "tableId" }}
 {{- $validSshRefKeys := list "name" "key" "namespace" }}
-{{- $validAwsKeys := list "region" "credentialRef" "sshPrivateKeyRef" "sshPublicKey" "sshKeyRef" "fips" "networkType" "controlPlane" "workers" }}
+{{- $validAwsKeys := list "region" "credentialRef" "sshPrivateKeyRef" "sshPublicKey" "sshKeyRef" "fips" "networkType" "zones" "controlPlane" "workers" }}
 {{- $validAwsCpKeys := list "instanceType" "rootVolume" }}
 {{- $validAwsWorkerKeys := list "replicas" "instanceType" "rootVolume" }}
 {{- $validAwsVolumeKeys := list "iops" "size" "type" }}
@@ -221,6 +308,86 @@ Collects all errors and reports them together.
       {{- end }}
     {{- end }}
 
+    {{/* The installation documentation describes adding one partition, at /var or a subdirectory
+         of it. Ignition itself allows arbitrary partitioning. The NIST moderate profile needs five
+         partitions to pass every partition-for-var-log rule, so allowMultiple opens that up.
+         A mountPath outside /var is not described anywhere and stays an error. */}}
+    {{- $dpParts := (dig "config" "clusterInstall" "diskPartitions" "partitions" (list) $cluster) }}
+    {{- $dpAck := (dig "config" "clusterInstall" "diskPartitions" "allowMultiple" false $cluster) }}
+    {{- if and (gt (len $dpParts) 1) (not $dpAck) }}
+      {{- $errors = append $errors (printf "%s: clusterInstall.diskPartitions.partitions has %d entries, the installation documentation describes adding a single partition at /var or a subdirectory of it. The NIST moderate profile needs five to pass every partition-for-var-log rule; set clusterInstall.diskPartitions.allowMultiple: true to create more than one" $path (len $dpParts)) }}
+    {{- end }}
+    {{- range $idx, $part := $dpParts }}
+      {{- $mp := (dig "mountPath" "" $part) }}
+      {{- if and $mp (not (or (eq $mp "/var") (hasPrefix "/var/" $mp))) }}
+        {{- $errors = append $errors (printf "%s: clusterInstall.diskPartitions.partitions[%d].mountPath is %s; the installation documentation covers /var or a subdirectory of /var" $path $idx $mp) }}
+      {{- end }}
+    {{- end }}
+
+    {{/* startMiB caps the root filesystem, which grows only up to the first partition. Container
+         images live in /var/lib/containers and stay on root unless /var is a partition of its own,
+         so a low startMiB starves root and kubelet reports DiskPressure before the install
+         finishes: cluster operators never get pods and the install times out. */}}
+    {{- if $dpParts }}
+      {{- $hasVar := false }}
+      {{- $minStart := 0 }}
+      {{- range $part := $dpParts }}
+        {{- if eq (dig "mountPath" "" $part) "/var" }}
+          {{- $hasVar = true }}
+        {{- end }}
+        {{- $s := (dig "startMiB" 0 $part) | int }}
+        {{- if and (gt $s 0) (or (eq $minStart 0) (lt $s $minStart)) }}
+          {{- $minStart = $s }}
+        {{- end }}
+      {{- end }}
+      {{- if and (not $hasVar) (gt $minStart 0) (lt $minStart 51200) }}
+        {{- $errors = append $errors (printf "%s: clusterInstall.diskPartitions has no partition mounting /var and its lowest startMiB is %dMiB, which caps the root filesystem at about that size. Container images stay on root without a separate /var, so the node fills up and kubelet reports DiskPressure before the install completes. Add a /var partition with sizeMiB 0 as the last entry, or raise startMiB above 51200" $path $minStart) }}
+      {{- end }}
+    {{- end }}
+
+    {{/* diskPartitions.device must be the disk the install actually lands on. rootDeviceHints is
+         per host and chooses that disk; the partition MachineConfig is per role and carries one
+         device path, so a disagreement silently partitions the wrong disk. Only deviceName can be
+         compared here: size and hardware hints are resolved by Ironic at provision time.
+
+         An absent device is the more dangerous case, because nothing downstream defaults it. The
+         manifests emit the field unconditionally, so the template resolver writes the literal
+         <no value> into the Ignition config and the node fails its first boot rather than failing
+         here. */}}
+    {{- $dp := (dig "config" "clusterInstall" "diskPartitions" dict $cluster) }}
+    {{- $dpDevice := (dig "device" "" $dp) }}
+    {{- if and $dpParts (not $dpDevice) }}
+      {{- $errors = append $errors (printf "%s: clusterInstall.diskPartitions.partitions is set but clusterInstall.diskPartitions.device is empty; the partition MachineConfig carries a single device path and an empty one reaches Ignition as <no value>, failing the node on first boot. Set it to the install disk, preferring a /dev/disk/by-id/ path because device names move between boots" $path) }}
+    {{- end }}
+    {{- if $dpDevice }}
+      {{- range $hostname, $host := $hosts }}
+        {{- $hint := (dig "rootDeviceHints" "deviceName" "" $host) }}
+        {{- if and $hint (ne $hint $dpDevice) }}
+          {{- $errors = append $errors (printf "%s host %s: rootDeviceHints.deviceName is %s but clusterInstall.diskPartitions.device is %s; the partition would be created on a different disk from the one the OS installs to" $path $hostname $hint $dpDevice) }}
+        {{- end }}
+      {{- end }}
+    {{- end }}
+
+    {{/* Validate acm.provisioning.osImages, the canonical path */}}
+    {{- $acmOsImages := (dig "config" "acm" "provisioning" "osImages" (list) $cluster) }}
+    {{- if $acmOsImages }}
+      {{- $acmErrStr := (include "autoshift.validate-os-images" (dict "path" (printf "%s: acm.provisioning.osImages" $path) "images" $acmOsImages)) | trim }}
+      {{- if $acmErrStr }}
+        {{- range splitList "\n" $acmErrStr }}
+          {{- $errors = append $errors . }}
+        {{- end }}
+      {{- end }}
+    {{- end }}
+
+    {{/* Validate acm.provisioning.annotations and acm.provisioning.assistedServiceConfig */}}
+    {{- $acmProvisioning := (dig "config" "acm" "provisioning" (dict) $cluster) | default dict }}
+    {{- $acmMapsErrStr := (include "autoshift.validate-acm-provisioning-maps" (dict "path" $path "provisioning" $acmProvisioning)) | trim }}
+    {{- if $acmMapsErrStr }}
+      {{- range splitList "\n" $acmMapsErrStr }}
+        {{- $errors = append $errors . }}
+      {{- end }}
+    {{- end }}
+
     {{/* Validate disconnected config via shared template */}}
     {{- $disconnected := (dig "config" "disconnected" dict $cluster) }}
     {{- if not (empty $disconnected) }}
@@ -262,6 +429,17 @@ Collects all errors and reports them together.
       {{- end }}
       {{- if not $aws.sshPrivateKeyRef }}
         {{- $errors = append $errors (printf "%s: aws.sshPrivateKeyRef is required" $path) }}
+      {{- end }}
+      {{- if hasKey $aws "zones" }}
+        {{- if not (kindIs "slice" $aws.zones) }}
+          {{- $errors = append $errors (printf "%s: aws.zones must be a list" $path) }}
+        {{- else }}
+          {{- range $z := $aws.zones }}
+            {{- if not (hasPrefix (printf "%v" $aws.region) (printf "%v" $z)) }}
+              {{- $errors = append $errors (printf "%s: aws.zones entry '%v' is not in region '%v'" $path $z $aws.region) }}
+            {{- end }}
+          {{- end }}
+        {{- end }}
       {{- end }}
       {{- range $key, $_ := $aws }}
         {{- if not (has $key $validAwsKeys) }}
@@ -755,6 +933,26 @@ Collects all errors and reports them together.
   {{- $csConfig := ($cs.config | default dict) }}
   {{- if not (empty $csConfig) }}
     {{- $errors := list }}
+
+    {{/* Validate acm.provisioning.osImages, the canonical path */}}
+    {{- $csAcmOsImages := (dig "acm" "provisioning" "osImages" (list) $csConfig) }}
+    {{- if $csAcmOsImages }}
+      {{- $csAcmErrStr := (include "autoshift.validate-os-images" (dict "path" (printf "%s: acm.provisioning.osImages" $csPath) "images" $csAcmOsImages)) | trim }}
+      {{- if $csAcmErrStr }}
+        {{- range splitList "\n" $csAcmErrStr }}
+          {{- $errors = append $errors . }}
+        {{- end }}
+      {{- end }}
+    {{- end }}
+
+    {{/* Validate acm.provisioning.annotations and acm.provisioning.assistedServiceConfig */}}
+    {{- $csAcmProvisioning := (dig "acm" "provisioning" (dict) $csConfig) | default dict }}
+    {{- $csAcmMapsErrStr := (include "autoshift.validate-acm-provisioning-maps" (dict "path" $csPath "provisioning" $csAcmProvisioning)) | trim }}
+    {{- if $csAcmMapsErrStr }}
+      {{- range splitList "\n" $csAcmMapsErrStr }}
+        {{- $errors = append $errors . }}
+      {{- end }}
+    {{- end }}
 
     {{/* Validate disconnected config via shared template */}}
     {{- $csDisconnected := ($csConfig.disconnected | default dict) }}

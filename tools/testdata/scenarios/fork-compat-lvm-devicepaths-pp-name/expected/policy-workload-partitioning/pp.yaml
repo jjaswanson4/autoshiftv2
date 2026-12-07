@@ -1,0 +1,8 @@
+apiVersion: performance.openshift.io/v2
+kind: PerformanceProfile
+metadata:
+  name: masters-performanceprofile
+spec:
+  cpu:
+    reserved: '0-3'
+    isolated: '4-15'

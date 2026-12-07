@@ -25,7 +25,7 @@ policyDefaults:
     compliant: ${EVAL_COMPLIANT}
     noncompliant: ${EVAL_NONCOMPLIANT}
   standards:
-    - ${POLICY_STANDARD}
+    - "${POLICY_STANDARD}"
   categories:
     - CM Configuration Management
     - CA Security Assessment and Authorization
@@ -42,9 +42,9 @@ policies:
   # 2) Central CR + readiness gate. MIXED: Central enforce, the status check informs. HUB-only.
   - name: policy-acs-central
     standards:
-      - ${POLICY_STANDARD_HUB}
+      - "${POLICY_STANDARD_HUB}"
     placement:
-      placementPath: placement-hub.yaml
+      placementPath: placement-central-hub.yaml
     dependencies:
       - name: policy-acs-operator-install
     manifests:
@@ -52,27 +52,58 @@ policies:
   # 3) Sync the Central-generated TLS bundles to the managed cluster (hub fromSecret needs a SA). MANAGED-only.
   - name: policy-acs-central-test
     standards:
-      - ${POLICY_STANDARD_HUB}
+      - "${POLICY_STANDARD_HUB}"
     remediationAction: inform
     placement:
-      placementPath: placement-hub.yaml
+      placementPath: placement-central-hub.yaml
     manifests:
       - path: test/central-ready.yaml
   - name: policy-acs-sync-bundle
     placement:
-      placementPath: placement-managed.yaml
+      placementPath: placement-init-bundle-managed.yaml
     hubTemplateOptions:
       serviceAccountName: autoshift-policy-service-account
     dependencies:
       - name: policy-acs-operator-install
     manifests:
       - path: manifests/sync-bundle.yaml
+  # 3b) Cluster registration secret (CRS) minted on the hub. HUB-only.
+  #     Replaces the init bundle: one revocable token instead of three long-lived certs.
+  - name: policy-acs-crs
+    standards:
+      - "${POLICY_STANDARD_HUB}"
+    placement:
+      placementPath: placement-crs-mint-hub.yaml
+    hubTemplateOptions:
+      serviceAccountName: autoshift-policy-service-account
+    dependencies:
+      - name: policy-acs-central
+    manifests:
+      - path: manifests/crs/crs-resources.yaml
+  - name: policy-acs-crs-test
+    standards:
+      - "${POLICY_STANDARD_HUB}"
+    placement:
+      placementPath: placement-crs-hub.yaml
+    remediationAction: inform
+    manifests:
+      - path: test/crs-ready.yaml
+  # 3c) Sync the CRS to every secured cluster.
+  - name: policy-acs-sync-crs
+    placement:
+      placementPath: placement-crs-managed.yaml
+    hubTemplateOptions:
+      serviceAccountName: autoshift-policy-service-account
+    dependencies:
+      - name: policy-acs-operator-install
+    manifests:
+      - path: manifests/sync-crs.yaml
   # 4) Declarative auth-provider config for Central. HUB-only.
   - name: policy-acs-declarative-config
     standards:
-      - ${POLICY_STANDARD_HUB}
+      - "${POLICY_STANDARD_HUB}"
     placement:
-      placementPath: placement-hub.yaml
+      placementPath: placement-auth-hub.yaml
     dependencies:
       - name: policy-acs-central
     manifests:
@@ -80,9 +111,9 @@ policies:
   # 5) Baseline SecurityPolicy CRDs for Central. HUB-only.
   - name: policy-acs-security-policies
     standards:
-      - ${POLICY_STANDARD_HUB}
+      - "${POLICY_STANDARD_HUB}"
     placement:
-      placementPath: placement-hub.yaml
+      placementPath: placement-default-policies-hub.yaml
     dependencies:
       - name: policy-acs-central
     manifests:
@@ -90,9 +121,9 @@ policies:
   # 6) Cluster init-bundle generation (RBAC + Job) + Job-succeeded gate. MIXED: resources enforce, check informs. HUB-only.
   - name: policy-acs-init-bundle
     standards:
-      - ${POLICY_STANDARD_HUB}
+      - "${POLICY_STANDARD_HUB}"
     placement:
-      placementPath: placement-hub.yaml
+      placementPath: placement-init-bundle-hub.yaml
     dependencies:
       - name: policy-acs-central
     manifests:
@@ -100,25 +131,27 @@ policies:
   # 7) SecuredCluster on the hub's own local-cluster + readiness gate. MIXED: SecuredCluster enforce, check informs. HUB-only.
   - name: policy-acs-init-bundle-test
     standards:
-      - ${POLICY_STANDARD_HUB}
+      - "${POLICY_STANDARD_HUB}"
     remediationAction: inform
     placement:
-      placementPath: placement-hub.yaml
+      placementPath: placement-init-bundle-hub.yaml
     manifests:
       - path: test/init-bundle-ready.yaml
   - name: policy-acs-secured-cluster-hub
     standards:
-      - ${POLICY_STANDARD_HUB}
+      - "${POLICY_STANDARD_HUB}"
     placement:
       placementPath: placement-hub.yaml
+    hubTemplateOptions:
+      serviceAccountName: autoshift-policy-service-account
     dependencies:
-      - name: policy-acs-init-bundle
+      - name: policy-acs-central
     manifests:
       - path: manifests/secured-cluster-hub.yaml
   # 8) SecuredCluster on managed clusters + readiness gate. MIXED: SecuredCluster enforce, check informs. MANAGED-only.
   - name: policy-acs-secured-cluster-hub-test
     standards:
-      - ${POLICY_STANDARD_HUB}
+      - "${POLICY_STANDARD_HUB}"
     remediationAction: inform
     placement:
       placementPath: placement-hub.yaml
@@ -127,8 +160,10 @@ policies:
   - name: policy-acs-secured-cluster
     placement:
       placementPath: placement-managed.yaml
+    hubTemplateOptions:
+      serviceAccountName: autoshift-policy-service-account
     dependencies:
-      - name: policy-acs-sync-bundle
+      - name: policy-acs-operator-install
     manifests:
       - path: manifests/secured-cluster.yaml
   # 9) Console link to the ACS portal.
@@ -139,6 +174,10 @@ policies:
     manifests:
       - path: test/secured-cluster-ready.yaml
   - name: policy-acs-console-link
+    standards:
+      - "${POLICY_STANDARD_HUB}"
+    placement:
+      placementPath: placement-central-hub.yaml
     hubTemplateOptions:
       serviceAccountName: autoshift-policy-service-account
     manifests:

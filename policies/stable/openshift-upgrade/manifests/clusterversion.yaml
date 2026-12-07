@@ -1,0 +1,54 @@
+object-templates-raw: |
+  {{- /* spec.upstream is owned by the channel policy, which this policy depends on. It is
+         repeated from the live object, never recomputed, so the two policies cannot disagree. */ -}}
+  {{- $target := "{{hub index .ManagedClusterLabels "autoshift.io/openshift-version" | default "" hub}}" }}
+  {{- $allowConditional := "{{hub index .ManagedClusterLabels "autoshift.io/openshift-upgrade-allow-conditional" | default "false" hub}}" }}
+  {{- $cv := (lookup "config.openshift.io/v1" "ClusterVersion" "" "version" | default dict) }}
+  {{- $upstream := (dig "spec" "upstream" "" $cv) }}
+  {{- $status := (index $cv "status" | default dict) }}
+  {{- $current := "" }}
+  {{- range $h := (index $status "history" | default list) }}
+  {{-   if and (eq $current "") (eq (index $h "state") "Completed") }}{{- $current = (index $h "version") }}{{- end }}
+  {{- end }}
+  {{- $progressing := false }}
+  {{- range $c := (index $status "conditions" | default list) }}
+  {{-   if and (eq (index $c "type") "Progressing") (eq (index $c "status") "True") }}{{- $progressing = true }}{{- end }}
+  {{- end }}
+  {{- /* Image is never authored in git. Read it from availableUpdates so musthave overwrites a
+         stale desiredUpdate.image. Version-only leaves the old digest and CVO refuses to start.
+         When openshift-upgrade-allow-conditional is true, a Recommended False target is taken from
+         conditionalUpdates instead. */ -}}
+  {{- $image := "" }}
+  {{- range $u := (index $status "availableUpdates" | default list) }}
+  {{-   $cand := (index $u "image" | default "") }}
+  {{-   if and (eq $image "") (eq (index $u "version") $target) (ne $cand "") }}
+    {{- $image = $cand }}
+  {{- end }}
+  {{- end }}
+  {{- if and (eq $allowConditional "true") (eq $image "") }}
+  {{-   range $u := (index $status "conditionalUpdates" | default list) }}
+  {{-     $rel := (index $u "release" | default dict) }}
+  {{-     $cand := (index $rel "image" | default "") }}
+  {{-     if and (eq $image "") (eq (printf "%v" (index $rel "version" | default "") | trim) $target) (ne $cand "") }}
+    {{- $image = $cand }}
+  {{-     end }}
+  {{-   end }}
+  {{- end }}
+  {{- $write := and (not $progressing) (ne $image "") }}
+  {{- if and (ne $target "") (or (eq $current "") (semverCompare (printf "> %s" $current) $target)) (or $write (ne $upstream "")) }}
+  - complianceType: musthave
+    objectDefinition:
+      apiVersion: config.openshift.io/v1
+      kind: ClusterVersion
+      metadata:
+        name: version
+      spec:
+        {{- if ne $upstream "" }}
+        upstream: '{{ $upstream }}'
+        {{- end }}
+        {{- if $write }}
+        desiredUpdate:
+          version: '{{ $target }}'
+          image: '{{ $image }}'
+        {{- end }}
+  {{- end }}

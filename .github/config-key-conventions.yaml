@@ -1,0 +1,40 @@
+# Config key naming conventions.
+#
+# A policy that owns configuration reads one top-level key from the cluster's
+# rendered-config ConfigMap, named after its directory under policies/, either
+# verbatim (acm-failover owns acm-failover) or in lowerCamelCase
+# (workload-partitioning owns workloadPartitioning). Declaring both for one
+# directory fails the check. Either form is allowed, but each policy reads exactly
+# one of them: the one its example values declare. Writing the other form in
+# values is not an alias, and the policy ignores it.
+#
+# Prefer the verbatim form for new policies: it spells the config key exactly
+# like the gate label, so autoshift.io/acm-failover pairs with config.acm-failover
+# and there is only one name to remember or grep for.
+#
+# Every key that deviates is recorded here so the deviation is visible in
+# review. The check is enforced by TestConfigKeyConventions in
+# tools/internal/configkeys.
+
+# Keys that carry fleet-wide facts read by several policies, rather than being
+# owned by one. Prefer a shared key over repeating the same data per component.
+shared:
+  - aws
+  - clusterSet
+  - disconnected
+  - hosts
+  - images
+  - networking
+  - versionTag
+  - vsphere
+
+# Keys that own a policy but use a shorter, well-known name than the directory.
+# Add an entry only when the short form is the name people actually use.
+aliases:
+  aap: ansible-automation-platform
+  acm: advanced-cluster-management
+  acs: advanced-cluster-security
+  compliance: openshift-compliance-operator
+  gitops: openshift-gitops
+  uwm: user-workload-monitoring
+  virt: openshift-virtualization

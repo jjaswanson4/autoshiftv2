@@ -1,0 +1,103 @@
+apiVersion: policy.open-cluster-management.io/v1
+kind: PolicyGenerator
+metadata:
+  name: openshift-upgrade
+# Multiple policies share one placement, so the binding must be named.
+placementBindingDefaults:
+  name: binding-policy-openshift-upgrade
+# Day-2 OpenShift upgrade, staged: set the channel, assert openshift-version exists in
+# availableUpdates (inform, clear error), drive the ClusterVersion once it validates, and
+# report completion (inform). A cluster upgrades when it lands in a clusterset whose
+# openshift-version is higher than its current version; blast radius is controlled by
+# clusterset membership (roll out in waves). See docs/ocp-upgrade.md.
+#
+# Design note: the inform checks decide Compliant/NonCompliant in Go template logic and force
+# NonCompliant with a mustnothave on the ClusterVersion (an object that always exists) — ACM does not
+# reliably match status lists (conditions/history/availableUpdates), so those are never asserted.
+# Failure visibility for an in-flight upgrade comes from OpenShift's own upgrade alerts, not a
+# (flappy) policy check.
+policyDefaults:
+  namespace: ${POLICY_NAMESPACE}
+  remediationAction: ${REMEDIATION}
+  severity: high
+  consolidateManifests: true
+  evaluationInterval:
+    compliant: ${EVAL_COMPLIANT}
+    noncompliant: ${EVAL_NONCOMPLIANT}
+  standards:
+    - "${POLICY_STANDARD}"
+  categories:
+    - CM Configuration Management
+  controls:
+    - CM-2 Baseline Configuration
+  placement:
+    placementPath: placement.yaml
+policies:
+  # 1. Channel and upstream (enforce, unconditional) — so availableUpdates recomputes for the
+  #    desired channel and graph, and neither the y-stream case nor a local OpenShift Update Service
+  #    deadlocks the dependency below.
+  #    The service account lets the hub template read the hub's OpenShift Update Service Route.
+  - name: policy-openshift-upgrade-channel
+    hubTemplateOptions:
+      serviceAccountName: autoshift-policy-service-account
+    manifests:
+      - path: manifests/channel.yaml
+    # The graph-source checks fail on the managed cluster; show only their text, not the template.
+    customMessage:
+      noncompliant: '{{ regexReplaceAll "(?s).*error calling fail: " .DefaultMessage "" | trim }}'
+
+  # 2. Version-exists check. The plain-miss gate asks the admin to validate cluster
+  #    operators. The conditional gate fails with the Cluster Version Operator reason and
+  #    message; customMessage drops the template text so Governance shows that sentence.
+  #    The signature gate, on a disconnected cluster, fails when the target release has no
+  #    signature for the Cluster Version Operator to verify.
+  #    consolidateManifests is false so the gates can carry different messages.
+  - name: policy-openshift-upgrade-allowed
+    consolidateManifests: false
+    remediationAction: inform
+    dependencies:
+      - name: policy-openshift-upgrade-channel
+    manifests:
+      - path: test/openshift-upgrade-allowed.yaml
+        name: openshift-upgrade-allowed
+        remediationAction: inform
+        customMessage:
+          noncompliant: >
+            openshift-version '{{hub index .ManagedClusterLabels "autoshift.io/openshift-version" hub}}'
+            is not in ClusterVersion status.availableUpdates with a release image on channel
+            '{{hub index .ManagedClusterLabels "autoshift.io/openshift-upgrade-channel" | default "stable-4.22" hub}}'.
+            Validate cluster operators are healthy. On a disconnected cluster, also check that
+            config.openshift-upgrade.upgradeGraphUrl points at a reachable OpenShift Update Service
+            whose graph includes this version. policy-openshift-upgrade will not start until this is Compliant.
+      - path: test/openshift-upgrade-signature.yaml
+        name: openshift-upgrade-signature
+        remediationAction: inform
+        customMessage:
+          noncompliant: '{{ regexReplaceAll "(?s).*error calling fail: " .DefaultMessage "" | trim }}. The Cluster Version Operator will refuse this update. Add the digest and its signatures from the oc-mirror signature-configmap.json to config.disconnected.releaseSignatures.'
+      - path: test/openshift-upgrade-allowed-conditional.yaml
+        name: openshift-upgrade-allowed-conditional
+        remediationAction: inform
+        customMessage:
+          noncompliant: '{{ regexReplaceAll "(?s).*error calling fail: " .DefaultMessage "" | trim }}. If you are confident the upgrade is safe, set the AutoShift label openshift-upgrade-allow-conditional: true to allow policy-openshift-upgrade to proceed.'
+
+  # 3. The upgrade (enforce) — sets upstream + desiredUpdate (unless already Progressing). Blocked
+  #    until the allowed check is Compliant. The image comes from availableUpdates, or from
+  #    conditionalUpdates when openshift-upgrade-allow-conditional is true.
+  - name: policy-openshift-upgrade
+    dependencies:
+      - name: policy-openshift-upgrade-allowed
+      - name: policy-openshift-upgrade-channel
+    manifests:
+      - path: manifests/clusterversion.yaml
+
+  # 4. Completion status (inform) — Compliant once the cluster has reached the target version
+  #    (latest Completed history >= target). Non-flapping; this is the wave-rollout gate.
+  - name: policy-openshift-upgrade-status
+    remediationAction: inform
+    manifests:
+      - path: test/openshift-upgrade-status.yaml
+    customMessage:
+      noncompliant: >
+        Cluster has not yet reached openshift-version
+        '{{hub index .ManagedClusterLabels "autoshift.io/openshift-version" hub}}' — upgrade in progress or
+        pending. Check Governance / the OpenShift console for progress and any upgrade alerts.

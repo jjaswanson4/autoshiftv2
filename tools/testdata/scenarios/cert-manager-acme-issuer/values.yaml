@@ -1,0 +1,24 @@
+# Fork-only (not upstream): the ACME ClusterIssuer from config.certManager.acmeIssuer, opt-in with the
+# cert-manager-acme-issuer label. The Houston hub uses it. Guards that the fork's acme-issuer policy
+# renders the ClusterIssuer and its controller overrideArgs next to upstream's issuers policy.
+hubClusterSets:
+  hub:
+    labels:
+      cert-manager: 'true'
+      cert-manager-acme-issuer: 'true'
+    config:
+      certManager:
+        acmeIssuer:
+          certManagerCR:
+            overrideArgs:
+              - '--dns01-recursive-nameservers-only'
+          issuer:
+            name: acme-example
+            spec:
+              acme:
+                server: https://acme.example.com/directory
+                privateKeySecretRef:
+                  name: acme-example-account
+                solvers:
+                  - http01:
+                      ingress: {}

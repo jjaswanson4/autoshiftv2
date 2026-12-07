@@ -1,7 +1,17 @@
+# LVMCluster. Two modes:
+#   config mode: config.lvm.lvmCluster is set, and is passed through verbatim as the LVMCluster spec
+#     (device classes, deviceSelector paths, nodeSelector, tolerations, thin pool settings). Use it
+#     when LVM Storage must claim specific disks, for example next to ODF on the same nodes.
+#   label mode (default): one device class vg1 that claims every free disk, tuned by the lvm-* labels.
+# The hub-template values in label mode are quoted so the manifest is valid YAML; the typed fields use
+# toBool/toInt so ACM strips the quotes back to their native YAML type (bool/int) after resolving.
 object-templates-raw: |
-  {{hub $cm := (lookup "v1" "ConfigMap" .PolicyMetadata.namespace (printf "%s.rendered-config" .ManagedClusterName)) hub}}
-  {{hub- $config := (index ($cm.data | default dict) "config" | default "" | fromYaml) hub}}
+  {{hub- $cm := (lookup "v1" "ConfigMap" .PolicyMetadata.namespace (printf "%s.rendered-config" .ManagedClusterName)) | default dict hub}}
+  {{hub- $config := (index ($cm.data | default dict) "config" | default "" | fromYaml | default dict) hub}}
   {{hub- $lvm := (index $config "lvm" | default dict) hub}}
+  {{hub- $lvmCluster := (index $lvm "lvmCluster" | default dict) hub}}
+  # Fork compat (not upstream): config.lvm.devicePaths, a plain list of disks for vg1, used before
+  # config.lvm.lvmCluster existed. Ignored when lvmCluster is set.
   {{hub- $devicePaths := (index $lvm "devicePaths" | default list) hub}}
   - complianceType: musthave
     objectDefinition:
@@ -10,6 +20,10 @@ object-templates-raw: |
       metadata:
         name: lvmcluster
         namespace: openshift-storage
+  {{hub- if (gt (len (keys $lvmCluster)) 0) hub}}
+      spec:
+        {{hub $lvmCluster | toYaml | autoindent hub}}
+  {{hub- else hub}}
       spec:
         storage:
           deviceClasses:
@@ -19,9 +33,7 @@ object-templates-raw: |
   {{hub- if (gt (len $devicePaths) 0) hub}}
               deviceSelector:
                 paths:
-  {{hub- range $path := $devicePaths hub}}
-                  - {{hub $path hub}}
-  {{hub- end hub}}
+                  {{hub $devicePaths | toYaml | autoindent hub}}
   {{hub- end hub}}
               thinPoolConfig:
                 chunkSizeCalculationPolicy: Static
@@ -29,3 +41,4 @@ object-templates-raw: |
                 sizePercent: '{{hub index .ManagedClusterLabels "autoshift.io/lvm-size-percent" | default 90 | toInt hub}}'
                 name: thin-pool-1
                 overprovisionRatio: '{{hub index .ManagedClusterLabels "autoshift.io/lvm-overprovision-ratio" | default 10 | toInt hub}}'
+  {{hub- end hub}}

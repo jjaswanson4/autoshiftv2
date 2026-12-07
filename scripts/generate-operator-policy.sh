@@ -41,6 +41,12 @@ NAMESPACE_SCOPED=false
 ADD_TO_AUTOSHIFT=false
 SHOW_INTEGRATION=false
 VALUES_FILES=""  # Empty means all values files
+SHORT_NAME=""  # Optional abbreviation used in the policy name instead of the component name
+
+# Longest Policy name the validation suite accepts (tools/internal/resolver/policy_name_test.go).
+# With a 20-character policy namespace it reaches ACM's 62-character limit for the replicated
+# policy name on a managed cluster.
+MAX_POLICY_NAME_LEN=40
 
 usage() {
     echo "Usage: $0 <component-name> <subscription-name> --channel <channel> --namespace <namespace> [options]"
@@ -58,6 +64,10 @@ usage() {
     echo "  --source-namespace NS     Source namespace (default: $DEFAULT_SOURCE_NAMESPACE)"
     echo "  --version VERSION         Pin to specific operator version (CSV name, optional)"
     echo "  --namespace-scoped        Add targetNamespaces for namespace-scoped operators"
+    echo "  --short-name NAME         Abbreviation used in the policy name, policy-NAME-operator-install,"
+    echo "                            in place of the component name (e.g., acs, virt, nfd, rhtas). The"
+    echo "                            directory and labels keep the component name. Needed when the policy"
+    echo "                            name would exceed $MAX_POLICY_NAME_LEN characters"
     echo "  --add-to-autoshift        Add labels to AutoShift values files (default: all files)"
     echo "  --values-files FILES      Comma-separated list of values files to update; bare name (e.g., 'hub,sbx')
                             looks in autoshift/values/clustersets/; or pass a relative path
@@ -69,6 +79,7 @@ usage() {
     echo "  $0 cert-manager cert-manager-operator --channel stable --namespace cert-manager"
     echo "  $0 metallb metallb-operator --channel stable --namespace metallb-system --source community-operators --version metallb-operator.v0.14.8"
     echo "  $0 compliance compliance-operator --channel stable --namespace openshift-compliance --namespace-scoped"
+    echo "  $0 node-feature-discovery nfd --channel stable --namespace openshift-nfd --short-name nfd"
     echo "  $0 sealed-secrets sealed-secrets-operator --channel stable --namespace sealed-secrets --add-to-autoshift"
     echo "  $0 cert-manager cert-manager-operator --channel stable --namespace cert-manager --version cert-manager.v1.14.4 --add-to-autoshift"
 }
@@ -99,6 +110,10 @@ while [[ $# -gt 0 ]]; do
         --namespace-scoped)
             NAMESPACE_SCOPED=true
             shift
+            ;;
+        --short-name)
+            SHORT_NAME="$2"
+            shift 2
             ;;
         --add-to-autoshift)
             ADD_TO_AUTOSHIFT=true
@@ -160,6 +175,31 @@ fi
 if [[ ! "$COMPONENT_NAME" =~ ^[a-z0-9-]+$ ]]; then
     echo -e "${RED}Error: Component name must be lowercase alphanumeric with hyphens only${NC}"
     echo "Examples: cert-manager, metallb, sealed-secrets"
+    exit 1
+fi
+
+# The component as it appears in the policy (and placement) name. Defaults to the component name
+# without a trailing "-operator", which the "-operator-install" suffix would otherwise repeat.
+if [[ -n "$SHORT_NAME" ]]; then
+    if [[ ! "$SHORT_NAME" =~ ^[a-z0-9]([a-z0-9-]*[a-z0-9])?$ ]]; then
+        echo -e "${RED}Error: --short-name must be lowercase alphanumeric with hyphens only${NC}"
+        echo "Examples: acs, virt, nfd, rhtas"
+        exit 1
+    fi
+    POLICY_COMPONENT="$SHORT_NAME"
+else
+    POLICY_COMPONENT="${COMPONENT_NAME%-operator}"
+fi
+POLICY_NAME="policy-${POLICY_COMPONENT}-operator-install"
+
+if (( ${#POLICY_NAME} > MAX_POLICY_NAME_LEN )); then
+    max_component=$(( MAX_POLICY_NAME_LEN - ${#POLICY_NAME} + ${#POLICY_COMPONENT} ))
+    echo -e "${RED}Error: Policy name '$POLICY_NAME' is ${#POLICY_NAME} characters; the limit is $MAX_POLICY_NAME_LEN${NC}"
+    echo "ACM replicates each policy to managed clusters as <policy-namespace>.<policy-name>, which must"
+    echo "fit in 62 characters, and the validation suite (make test) rejects longer names."
+    echo "Pass --short-name with an abbreviation of at most $max_component characters. The directory and"
+    echo "labels keep the name '$COMPONENT_NAME'; only the policy name changes. Existing policies abbreviate"
+    echo "the same way: policy-acs-, policy-virt-, policy-nfd- and policy-rhtas-operator-install."
     exit 1
 fi
 
@@ -234,6 +274,7 @@ substitute_template() {
         -e "s/{{CHANNEL}}/$CHANNEL/g" \
         -e "s/{{VERSION}}/$VERSION/g" \
         -e "s/{{COMPONENT_CAMEL}}/$COMPONENT_CAMEL/g" \
+        -e "s/{{POLICY_COMPONENT}}/$POLICY_COMPONENT/g" \
         -e "s/{{LABEL_PREFIX}}/$COMPONENT_NAME/g" \
         "$template_file" > "$output_file"
 }
@@ -242,51 +283,9 @@ substitute_template() {
 # per-deployment ${...} tokens into a throwaway copy (never mutate the source), then run
 # kustomize + the PolicyGenerator plugin. Returns 0 on success, 1 on render failure, 2 if the
 # toolchain is not installed.
-pg_render() {
-    local dir="$1"
-    local kbin plugin_home
-    if [[ -x "$PROJECT_ROOT/.tools/kustomize" ]]; then
-        kbin="$PROJECT_ROOT/.tools/kustomize"
-        plugin_home="$PROJECT_ROOT/.tools/kustomize-plugin"
-    elif command -v kustomize >/dev/null 2>&1; then
-        kbin="kustomize"
-        plugin_home="${KUSTOMIZE_PLUGIN_HOME:-}"
-    else
-        return 2
-    fi
-
-    # Stage the policy at its repo-relative path and copy components/ alongside, so the
-    # operator-install caller's `chartHome: ../../../../../components/` resolves in the isolated
-    # tree (mirrors the e2e harness).
-    local tmp rel
-    tmp="$(mktemp -d)"
-    rel="${dir#"$PROJECT_ROOT"/}"; rel="${rel#./}"
-    mkdir -p "$tmp/$(dirname "$rel")"
-    cp -R "$PROJECT_ROOT/$rel" "$tmp/$rel"
-    [[ -d "$PROJECT_ROOT/components" ]] && cp -R "$PROJECT_ROOT/components" "$tmp/components"
-    # Substitute the 5 exact tokens (mirrors the CMP sed / e2e replacer). Hub vars like $base
-    # have no braces, so these anchored ${...} patterns never touch them.
-    local f
-    while IFS= read -r f; do
-        sed -e 's/\${POLICY_NAMESPACE}/policies-autoshift/g' \
-            -e 's/\${REMEDIATION}/enforce/g' \
-            -e 's/\${EVAL_COMPLIANT}/2h/g' \
-            -e 's/\${EVAL_NONCOMPLIANT}/45s/g' \
-            -e 's/\${CLUSTER_SET_SUFFIX}//g' \
-            -e 's/\${POLICY_STANDARD_HUB}/NIST SP 800-53/g' \
-            -e 's/\${POLICY_STANDARD}/NIST SP 800-53/g' \
-            "$f" > "$f.sub" && mv "$f.sub" "$f"
-    done < <(find "$tmp/$rel" -name '*.yaml')
-
-    # POLICY_GEN_* env vars configure PolicyGenerator's nested `kustomize build` for the chart
-    # (the outer flags don't reach it).
-    KUSTOMIZE_PLUGIN_HOME="$plugin_home" \
-    POLICY_GEN_ENABLE_HELM=true POLICY_GEN_DISABLE_LOAD_RESTRICTORS=true \
-        "$kbin" build --enable-alpha-plugins --enable-helm --load-restrictor LoadRestrictionsNone "$tmp/$rel" >/dev/null 2>&1
-    local rc=$?
-    rm -rf "$tmp"
-    return $rc
-}
+# Shared with the other generators and runnable on its own as `scripts/pg-render.sh <dir>`.
+# Defines pg_render(); see that script for why a bare `kustomize build` cannot work here.
+source "$SCRIPT_DIR/pg-render.sh"
 
 # Validation function
 validate_generated_policy() {
@@ -303,7 +302,10 @@ validate_generated_policy() {
         return 0
     else
         log_error "Generated policy fails PolicyGenerator render"
-        echo "Run: KUSTOMIZE_PLUGIN_HOME=\$PWD/.tools/kustomize-plugin .tools/kustomize build --enable-alpha-plugins --enable-helm --load-restrictor LoadRestrictionsNone $POLICY_DIR"
+        echo "The raw kustomize command cannot be run as-is: the manifests still contain"
+        echo "\${REMEDIATION}/\${EVAL_COMPLIANT} tokens that PolicyGenerator rejects. Re-run this"
+        echo "script (it substitutes them internally), or validate with:"
+        echo "  cd tools && go test -tags integration -count=1 ./internal/resolver/..."
         return 1
     fi
 }
@@ -312,6 +314,9 @@ validate_generated_policy() {
 generate_policy() {
     echo -e "${GREEN}🚀 Generating AutoShift PolicyGenerator policy for $COMPONENT_NAME...${NC}"
     echo ""
+    if [[ "$POLICY_COMPONENT" != "$COMPONENT_NAME" ]]; then
+        log_step "Policy name: $POLICY_NAME (directory and labels stay '$COMPONENT_NAME')"
+    fi
 
     # Create directory structure
     log_step "Creating directory structure"
@@ -396,6 +401,12 @@ add_to_autoshift_values() {
             fi
         done
     else
+        # Non-interactive (CI, scripted runs, no TTY): skip the profile picker and fall through
+        # to the _example*.yaml files, which are always included below. Those are the files the
+        # label contract checks, so a scaffold validates cleanly without a human at the prompt.
+        if [[ ! -t 0 ]]; then
+            log_step "Non-interactive run: declaring labels in _example*.yaml only"
+        else
         # Interactive: let user select which values files to update
         # Search clustersets/ AND the parent values/ directory for single-file setups
         # Use newline-based find (no -print0/-z) for Git Bash compatibility
@@ -435,6 +446,7 @@ add_to_autoshift_values() {
             fi
         fi
     fi
+        fi
 
     # Always include example files that have a labels: section
     while IFS= read -r file; do
@@ -569,6 +581,14 @@ add_labels_to_section() {
         if [[ "$is_commented" == "true" ]]; then
             version_line="#       $COMPONENT_NAME-version: '$VERSION'"
         fi
+    elif [[ "$is_example" == "true" ]]; then
+        # The generated OperatorPolicy always reads autoshift.io/<component>-version
+        # (index .ManagedClusterLabels ... | default ""), so the key has to be declared in
+        # _example*.yaml or the label contract fails with "consumed but missing". Emitted
+        # empty, which the template treats as "no pin — let OLM pick". Curated profiles are
+        # left alone: an empty pin there would be noise, and they are not what the
+        # contract checks.
+        version_line="      $COMPONENT_NAME-version: ''"
     fi
 
     if [[ "$is_commented" == "true" ]]; then
@@ -735,7 +755,7 @@ main() {
         # Show next steps
         echo -e "${BLUE}📋 Next Steps:${NC}"
         echo "1. Review generated files in $POLICY_DIR/"
-        echo -e "2. Test locally: ${YELLOW}KUSTOMIZE_PLUGIN_HOME=\$PWD/.tools/kustomize-plugin .tools/kustomize build --enable-alpha-plugins --enable-helm --load-restrictor LoadRestrictionsNone $POLICY_DIR${NC}"
+        echo -e "2. Validate: ${YELLOW}cd tools && go test -tags integration -count=1 ./internal/resolver/...${NC}"
         echo "3. Add operator CRs as bare manifests under $POLICY_DIR/manifests/ (PG wraps them — no ConfigurationPolicy boilerplate)"
         echo "4. Validate everything: cd tools && go test -tags integration -count=1 ./internal/resolver/..."
         echo "5. Commit and push — ApplicationSet auto-discovers $POLICY_SUBDIR/*"

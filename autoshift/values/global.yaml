@@ -10,30 +10,66 @@ autoshift:
   # ACM Governance standard name applied to managed-cluster policies. Override to group
   # policies under a custom standard in the ACM console (e.g. "Advanced Compute Platform").
   # policyStandard: "NIST SP 800-53"
-  # Separate standard for hub-targeting policies. Defaults to policyStandard if unset.
+  # Separate standard for hub-only policies. Defaults to policyStandard if unset.
+  # Names may not contain " ' \ | & { } , or a line break; see docs/custom-policy-standard.md.
   # policyStandardHub: "Advanced Compute Platform Hub"
 
-autoshiftGitRepo: https://github.com/jjaswanson4/autoshiftv2.git
+# Where policies come from. Set the git pair or the OCI pair; the OCI pair wins when present.
+#
+# Git mode renders PolicyGenerator dirs live through the CMP sidecar, so it needs
+# policyGenerator: true below. OCI mode deploys prerendered Helm charts and never uses the CMP.
+autoshiftGitRepo: https://github.com/jjaswanson4/autoshiftv2.git  # fork
 autoshiftGitBranchTag: main
+
+# OCI mode. autoshiftOciRepo alone selects it; both values are required together.
+# autoshiftOciVersion pins the release, because Argo CD does not reliably track a mutable tag.
+# autoshiftOciRepo: oci://quay.io/autoshift/policies
+# autoshiftOciVersion: 0.0.5
+#
+# DEPRECATED: autoshiftOciRegistry was a separate boolean that chose the mode. It still works and
+# still decides, but it is redundant now and should be deleted from your values.
 
 # ArgoCD namespace — single source of truth for all policy charts
 # Per-cluster overrides use the autoshift.io/gitops-namespace label
 gitopsNamespace: openshift-gitops
 
+
+# Optional: Config template variables — anchors substituted per cluster into the
+# rendered configs by policy-cluster-configs. Defaults ship in
+# policies/stable/cluster-config-maps/values.yaml:
+#   %CLUSTER_NAME% -> ManagedCluster name
+#   %CLUSTER_SET%  -> clusterset label value
+#   plus the universal clusterclaims of the cluster itself: %CLUSTER_API_URL%,
+#   %CLUSTER_CONSOLE_URL%, %CLUSTER_ID%, %CLUSTER_OCP_ID%, %CLUSTER_OCP_VERSION%,
+#   %CLUSTER_KUBE_VERSION%, %CLUSTER_PLATFORM%, %CLUSTER_PRODUCT%, %CLUSTER_REGION%,
+#   %CLUSTER_CP_TOPOLOGY%
+#   plus the rendering hub's own values (talk-back addresses): %HUB_API_URL%,
+#   %HUB_CONSOLE_URL%, %HUB_NAME%
+# Anchors are usable in any config value (default/clusterSet/cluster level).
+# Extend or override here (deep-merged over the chart defaults), e.g.:
+# configVariables:
+#   region:
+#     anchor: '%REGION%'
+#     expr: 'index ($cluster.metadata.labels | default dict) "topology.kubernetes.io/region" | default ""'
+#   environment:
+#     anchor: '%ENV%'
+#     value: 'production'
+
 # Does this deployment render policies through the policy-generator CMP sidecar?
 # - GIT/source mode RENDERS PolicyGenerator dirs live via the CMP, so it REQUIRES policyGenerator: true
 #   (validation fails otherwise). true installs the CMP sidecar in the infra ArgoCD repo-server.
-# - OCI mode ships PRERENDERED Helm charts (built in CI by `make render-policy-charts`) and NEVER uses
-#   the CMP, so an OCI-only deployment sets policyGenerator: false (validation fails if true in OCI).
-# The default below is true because the default deploy mode is git/source (no autoshiftOciRegistry);
-# OCI-only deployments set autoshiftOciRegistry AND policyGenerator: false.
+# - OCI mode ships PRERENDERED Helm charts (built in CI by `make render-policy-charts`) and never uses
+#   the CMP, so false is RECOMMENDED — it avoids configuring a sidecar nothing calls. It is NOT
+#   required and is not validated: the deploy mode is chosen by autoshiftOciRepo, not by this
+#   flag, so an OCI deployment that leaves it true still deploys correctly.
+# The default below is true because the default deploy mode is git/source (no autoshiftOciRegistry).
 # This is the FLEET-WIDE default; a hub can override it in its self-managed clusterset under
 # config.gitops.policyGenerator (see clustersets/_example.yaml).
 policyGenerator: true
 
 # Optional: Enable versioned ClusterSet names for gradual rollout
 # When true, appends version/branch to all clusterset names
-# - OCI mode: uses autoshiftOciVersion (defaults to "latest", e.g., "hub" -> "hub-0-0-1")
+# - OCI mode: uses autoshiftOciVersion (e.g., "hub" -> "hub-0-0-5")
 # - Git mode: uses autoshiftGitBranchTag (e.g., "hub" -> "hub-main" or "hub-feature-xyz")
 # Use this when deploying multiple AutoShift versions side-by-side
 # versionedClusterSets: false

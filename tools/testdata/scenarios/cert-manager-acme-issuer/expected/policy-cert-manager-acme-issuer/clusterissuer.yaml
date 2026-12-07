@@ -1,0 +1,9 @@
+apiVersion: cert-manager.io/v1
+kind: ClusterIssuer
+metadata:
+  name: acme-example
+spec:
+  acme:
+    server: https://acme.example.com/directory
+    privateKeySecretRef:
+      name: acme-example-account

@@ -1,0 +1,26 @@
+# A per-cluster override layered on _example.yaml. Fork-only compat (not upstream), as used by the
+# Houston hub's intel-ue-non-ha clusterset: vg1 with config.lvm.devicePaths (from before
+# config.lvm.lvmCluster existed), and a full-mode PerformanceProfile that keeps its existing name
+# instead of being renamed to workload-partitioning (a rename would create a second profile selecting
+# the same nodes).
+clusters:
+  fork-compat:
+    labels:
+      lvm: 'true'
+      workload-partitioning: 'true'
+    config:
+      lvm:
+        devicePaths:
+          - /dev/nvme0n1
+          - /dev/nvme1n1
+      workloadPartitioning:
+        performanceProfile:
+          name: masters-performanceprofile
+          spec:
+            cpu:
+              reserved: '0-3'
+              isolated: '4-15'
+            nodeSelector:
+              node-role.kubernetes.io/master: ''
+            machineConfigPoolSelector:
+              pools.operator.machineconfiguration.openshift.io/master: ''
