@@ -70,6 +70,22 @@ func isStandardPlaceholder(s string) bool {
 	return s == standardToken || s == standardHubToken
 }
 
+// Fork-only (hub/main-next): a policy may list extra, literal standards after its placeholder, so
+// a group of policies can also appear under a second standard on the governance dashboard (the vPAC
+// stack lists "Virtual Protection Automation and Control"). ACM splits the standards annotation on
+// commas, so an extra standard must not contain one.
+func validStandards(list []string) bool {
+	if len(list) == 0 || !isStandardPlaceholder(list[0]) {
+		return false
+	}
+	for _, s := range list[1:] {
+		if s == "" || isStandardPlaceholder(s) || strings.Contains(s, ",") || strings.Contains(s, "NIST SP 800-53") {
+			return false
+		}
+	}
+	return true
+}
+
 // Every PolicyGenerator config declares its standard as exactly one quoted placeholder, in
 // policyDefaults and in any per-policy override. Quoting keeps a custom name with YAML syntax in it
 // (ISO/IEC 27001:2022) a single string after substitution.
@@ -99,15 +115,15 @@ func TestPolicyStandard_PGConfigsUsePlaceholder(t *testing.T) {
 			continue
 		}
 		cfg := readPGStandards(t, path)
-		if len(cfg.PolicyDefaults.Standards) != 1 || !isStandardPlaceholder(cfg.PolicyDefaults.Standards[0]) {
-			t.Errorf("%s: policyDefaults.standards must be one placeholder, got %v", rel, cfg.PolicyDefaults.Standards)
+		if !validStandards(cfg.PolicyDefaults.Standards) {
+			t.Errorf("%s: policyDefaults.standards must be one placeholder, optionally followed by comma-free literal standards, got %v", rel, cfg.PolicyDefaults.Standards)
 		}
 		for _, p := range cfg.Policies {
 			if p.Standards == nil {
 				continue
 			}
-			if len(p.Standards) != 1 || !isStandardPlaceholder(p.Standards[0]) {
-				t.Errorf("%s: %s: standards override must be one placeholder, got %v", rel, p.Name, p.Standards)
+			if !validStandards(p.Standards) {
+				t.Errorf("%s: %s: standards override must be one placeholder, optionally followed by comma-free literal standards, got %v", rel, p.Name, p.Standards)
 			}
 		}
 	}

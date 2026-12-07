@@ -19,6 +19,7 @@ policyDefaults:
     noncompliant: ${EVAL_NONCOMPLIANT}
   standards:
     - "${POLICY_STANDARD}"
+    - "Virtual Protection Automation and Control"  # fork-only: vPAC stack (hub/main-next)
   categories:
     - CM Configuration Management
   controls:
