@@ -18,7 +18,7 @@ clusters:
               - /dev/disk/by-path/pci-0000:02:00.0-nvme-1
               - /dev/disk/by-path/pci-0000:03:00.0-nvme-1
       # ODF slimmed for 16-core nodes (relay disks are on LVMS, so Ceph only serves migratable
-      # non-RT VMs): RBD only (no MCG/NooBaa, RGW or CephFS), OSDs request 750m CPU instead of the
+      # non-RT VMs): RBD plus a small CephFS (no MCG/NooBaa or RGW), OSDs request 750m CPU instead of the
       # lean 1.5 and may burst to 2. This is the full StorageCluster spec (passthrough replaces the
       # label-built one, so the odf-ocs-storage-* labels don't apply here).
       odf:
@@ -51,12 +51,21 @@ clusters:
           managedResources:
             cephBlockPools:
               defaultStorageClass: true
-            cephFilesystems:
-              reconcileStrategy: ignore
             cephObjectStores:
               reconcileStrategy: ignore
             cephObjectStoreUsers:
               reconcileStrategy: ignore
+          # CephFS stays on: ocs-operator's resource-profile readiness check counts MDS pods even with
+          # cephFilesystems reconcileStrategy ignore, so without them the StorageCluster never goes
+          # Ready. Small MDS requests keep it cheap, and it gives an RWX filesystem class.
+          resources:
+            mds:
+              requests:
+                cpu: 300m
+                memory: 2Gi
+              limits:
+                cpu: '1'
+                memory: 2Gi
           storageDeviceSets:
             - name: ocs-deviceset
               count: 3
