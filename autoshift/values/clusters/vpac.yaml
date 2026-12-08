@@ -212,7 +212,7 @@ clusters:
                 vpac-node1.vpac.houston.redhatedgelabs.com: '172.16.19.21'
                 vpac-node2.vpac.houston.redhatedgelabs.com: '172.16.19.22'
                 vpac-node3.vpac.houston.redhatedgelabs.com: '172.16.19.23'
-      # Node Health Check (enable with nhc: 'true' on vpac-ha once the fence test passes): one
+      # Node Health Check (nhc on vpac-ha): one
       # control-plane NodeHealthCheck for all three nodes, maxUnhealthy 1 for etcd quorum.
       nhc:
         templates:
