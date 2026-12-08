@@ -9,7 +9,7 @@
 # lvms-vpac-local) for pinned relay disks, which never move and need no replication.
 # Note: LVMS and ODF on the same cluster is not explicitly supported by Red Hat (plan risk R-13).
 #
-# Not enabled yet (pending autoshift work): ptp, far/nhc,
+# Not enabled yet (pending autoshift work): far/nhc,
 # machine-config passthrough, sriov.
 # ==============================================================================
 managedClusterSets:
@@ -30,9 +30,28 @@ managedClusterSets:
       lvm: 'true'                              # relay disks, config.lvm.lvmCluster per cluster
       # Host networking for VM networks: station trunk bridge, process-bus bridges (per cluster)
       nmstate: 'true'
+      # Time: PTP Operator (profile per cluster), chronyd masked (phc2sys owns the system clock)
+      ptp: 'true'
+      machine-config: 'true'
       # CPU isolation, RT kernel, hugepages (full-mode PerformanceProfile per cluster)
       workload-partitioning: 'true'
     config:
+      machine-config:
+        machineConfigs:
+          # PTP's phc2sys disciplines the system clock (ptp profile, phc2sysOpts -a -r), so chronyd
+          # must not run: the two would fight over the clock. Same design as ansible-vpac (chronyd
+          # masked, PTP authoritative). Applying it reboots each master once.
+          99-master-chronyd-disable:
+            role: master
+            spec:
+              config:
+                ignition:
+                  version: 3.2.0
+                systemd:
+                  units:
+                    - name: chronyd.service
+                      enabled: false
+                      mask: true
       virt:
         # The workload-partitioning policy always names its PerformanceProfile workload-partitioning,
         # so the Node Tuning Operator's RuntimeClass is performance-workload-partitioning. With it,
