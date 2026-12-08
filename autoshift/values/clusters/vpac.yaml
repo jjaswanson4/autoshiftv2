@@ -140,22 +140,9 @@ clusters:
             multicastSnooping: false
             ports: []                          # lab: no process bus B / PRP LAN B cabled, so an
                                                # isolated bridge keeps the relay's second NIC present
-          # TB_STATION (VLAN 24, 192.168.24.0/24, gateway on the FortiGate, reachable from the SSL-VPN):
-          # the relays' management leg, tagged on eno8503 next to the station bus (native 21) and
-          # process bus A (20). eno8503 is a port of station-nic, so the VLAN sits on the bridge
-          # (station-nic.24), not on the NIC. Pure L2, no host address.
-          tbstation-vlan:
-            type: vlan
-            name: station-nic.24
-            state: up
-            id: 24
-            base: station-nic
-          tbstation:
-            type: linux-bridge
-            name: br-tbstation
-            state: up
-            ports:
-              - station-nic.24
+          # TB_STATION (VLAN 24, relay management) needs no host interface: it rides tagged on the
+          # eno8503 trunk, and station-nic is VLAN-filtering, so the NAD (openshift-vpac
+          # tb-station, vlan: 24) makes each relay's port an access port on VLAN 24.
           # ODF Multus public network: eno8403 is native VLAN 30 (10.10.30.0/24, gateway .1). The parent
           # carries no address; each node gets a mac-vlan shim so it can reach the Ceph pods
           # (macvlan pods can't talk to their own host through the parent). Shims .41-.43 sit in the
