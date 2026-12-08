@@ -27,6 +27,7 @@ managedClusterSets:
       odf-ocs-storage-count: '3'               # one device set per data NVMe given to ODF
       odf-ocs-storage-replicas: '3'
       odf-default-storageclass: 'ocs-storagecluster-ceph-rbd'
+      odf-multus: 'true'                       # Ceph public network on eno8403 (VLAN 30), not the pod network
       lvm: 'true'                              # relay disks, config.lvm.lvmCluster per cluster
       # Host networking for VM networks: station trunk bridge, process-bus bridges (per cluster)
       nmstate: 'true'
