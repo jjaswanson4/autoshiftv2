@@ -113,6 +113,51 @@ clusters:
             multicastSnooping: false
             ports: []                          # lab: no process bus B / PRP LAN B cabled, so an
                                                # isolated bridge keeps the relay's second NIC present
+      # PTP: IEC 61850-9-3 power profile client on the dedicated PTP NIC eno8603 (VLAN 22 access,
+      # frames arrive untagged). Grandmaster: Meinberg microSync, two-step, behind a one-step P2P
+      # transparent clock (EKI-2). ptp4l.conf is the one field-proven on these NICs in the KVM era
+      # (rationale per knob: ansible-vpac roles/ptp_timesync/defaults/main.yml):
+      #   0/0/0 intervals       the 61850-9-3 1/s rates, matching the GM
+      #   clientOnly 1          never win BMCA against the GM
+      #   announceReceiptTimeout 5   damps BMCA flapping (profile says 3)
+      #   maxStepsRemoved 3     the GM sits behind transparent clocks
+      #   step_threshold 0.1    relay vendor: no large clock steps
+      #   tx_timestamp_timeout 10    ice/E823 exceeds 1 ms under load and faults the port
+      # The E823's four ports share one PHC, so this also disciplines the clock the process-bus
+      # ports timestamp with. Health = portState SLAVE + |offset| < 100 us + offset moving; the GM
+      # advertises a fixed clockClass 6, so clockClass is not a health signal here.
+      ptp:
+        operatorConfig:
+          daemonNodeSelector:
+            node-role.kubernetes.io/master: ''
+        ptpConfigs:
+          vpac-61850-9-3:
+            profile:
+              - name: vpac-61850-9-3
+                interface: eno8603
+                ptp4lOpts: '-2 -s'
+                phc2sysOpts: '-a -r -n 0'
+                ptpSchedulingPolicy: SCHED_FIFO
+                ptpSchedulingPriority: 10
+                ptp4lConf: |
+                  [global]
+                  domainNumber 0
+                  network_transport L2
+                  delay_mechanism P2P
+                  time_stamping hardware
+                  clientOnly 1
+                  logAnnounceInterval 0
+                  logSyncInterval 0
+                  logMinPdelayReqInterval 0
+                  announceReceiptTimeout 5
+                  maxStepsRemoved 3
+                  step_threshold 0.1
+                  tx_timestamp_timeout 10
+            recommend:
+              - profile: vpac-61850-9-3
+                priority: 4
+                match:
+                  - nodeLabel: node-role.kubernetes.io/master
       # Real-time PerformanceProfile on the (compact) master pool. Kernel args follow ansible-vpac
       # roles/rt_tuning (idle=poll and the C-state knobs come from realTime + highPowerConsumption).
       # Applying it reboots each node once (MCO rolling update).
