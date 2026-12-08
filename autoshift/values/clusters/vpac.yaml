@@ -22,6 +22,18 @@ clusters:
       # lean 1.5 and may burst to 2. This is the full StorageCluster spec (passthrough replaces the
       # label-built one, so the odf-ocs-storage-* labels don't apply here).
       odf:
+        # Ceph public network on Multus (odf-multus on vpac-ha): macvlan on eno8403 (native VLAN 30),
+        # whereabouts hands pods .64-.254; .0/26 holds the gateway (.1) and the node shims (.41-.43,
+        # see networking.odf-public-shim). No cluster network: same NIC, no added bandwidth.
+        networks:
+          public:
+            master: eno8403
+            ipam:
+              range: 10.10.30.0/24
+              exclude:
+                - 10.10.30.0/26
+              routes:
+                - dst: 10.10.30.0/26
         storageCluster:
           resourceProfile: lean
           monDataDirHostPath: /var/lib/rook
