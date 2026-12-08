@@ -190,6 +190,45 @@ clusters:
       # The E823's four ports share one PHC, so this also disciplines the clock the process-bus
       # ports timestamp with. Health = portState SLAVE + |offset| < 100 us + offset moving; the GM
       # advertises a fixed clockClass 6, so clockClass is not a health signal here.
+      # Fence Agents Remediation over iDRAC Redfish. One shared BMC secret (same iDRAC account on all
+      # three), created by hand: openshift-workload-availability/bmc-creds with keys --username and
+      # --password. The vpac nodes need tcp/443 to the iDRAC VLAN 19 (lab firewall rule 10).
+      far:
+        secretsMode: external
+        sharedSecretName: bmc-creds
+        templates:
+          - name: far-redfish
+            agent: fence_redfish
+            remediationStrategy: OutOfServiceTaint
+            retrycount: 5
+            retryinterval: '5s'
+            timeout: '60s'
+            sharedparameters:
+              '--ssl-insecure': ''
+              '--systems-uri': '/redfish/v1/Systems/System.Embedded.1'
+            nodeparameters:
+              '--ip':
+                vpac-node1.vpac.houston.redhatedgelabs.com: '172.16.19.21'
+                vpac-node2.vpac.houston.redhatedgelabs.com: '172.16.19.22'
+                vpac-node3.vpac.houston.redhatedgelabs.com: '172.16.19.23'
+      # Node Health Check (enable with nhc: 'true' on vpac-ha once the fence test passes): one
+      # control-plane NodeHealthCheck for all three nodes, maxUnhealthy 1 for etcd quorum.
+      nhc:
+        templates:
+          - name: nhc-control-plane
+            spec:
+              selector:
+                matchExpressions:
+                  - {key: node-role.kubernetes.io/control-plane, operator: Exists}
+              maxUnhealthy: 1
+              unhealthyConditions:
+                - {type: Ready, status: 'False', duration: 300s}
+                - {type: Ready, status: Unknown, duration: 300s}
+              remediationTemplate:
+                apiVersion: fence-agents-remediation.medik8s.io/v1alpha1
+                kind: FenceAgentsRemediationTemplate
+                name: far-redfish
+                namespace: openshift-workload-availability
       ptp:
         operatorConfig:
           daemonNodeSelector:
