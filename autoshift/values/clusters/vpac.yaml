@@ -106,6 +106,13 @@ clusters:
             multicastSnooping: false           # SV / GOOSE multicast floods to every relay port
             ports:
               - eno8503.20
+          procbus-b:
+            type: linux-bridge
+            name: br-procbus-b
+            state: up
+            multicastSnooping: false
+            ports: []                          # lab: no process bus B / PRP LAN B cabled, so an
+                                               # isolated bridge keeps the relay's second NIC present
       # Real-time PerformanceProfile on the (compact) master pool. Kernel args follow ansible-vpac
       # roles/rt_tuning (idle=poll and the C-state knobs come from realTime + highPowerConsumption).
       # Applying it reboots each node once (MCO rolling update).
