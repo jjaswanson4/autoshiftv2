@@ -9,7 +9,7 @@
 # lvms-vpac-local) for pinned relay disks, which never move and need no replication.
 # Note: LVMS and ODF on the same cluster is not explicitly supported by Red Hat (plan risk R-13).
 #
-# Not enabled yet: nhc (after the FAR fence test), sriov.
+# Not enabled yet: sriov.
 # ==============================================================================
 managedClusterSets:
   vpac-ha:
@@ -27,9 +27,10 @@ managedClusterSets:
       odf-ocs-storage-replicas: '3'
       odf-default-storageclass: 'ocs-storagecluster-ceph-rbd'
       odf-multus: 'true'                       # Ceph public network on eno8403 (VLAN 30), not the pod network
-      # Node remediation: Fence Agents Remediation power-cycles a failed node through its iDRAC.
-      # nhc stays off until a manual fence test passes (policies/stable/far/README.md).
+      # Node remediation: Node Health Check watches the three control-plane nodes, and Fence Agents
+      # Remediation power-cycles a failed one through its iDRAC (fence test passed 2026-12-08).
       far: 'true'
+      nhc: 'true'
       lvm: 'true'                              # relay disks, config.lvm.lvmCluster per cluster
       # Host networking for VM networks: station trunk bridge, process-bus bridges (per cluster)
       nmstate: 'true'
