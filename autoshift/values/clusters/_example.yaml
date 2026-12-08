@@ -346,3 +346,7 @@ clusters:
       ptp-source: redhat-operators
       ptp-source-namespace: openshift-marketplace
       ptp-version: ''
+      # =======================================================================
+      # Machine Config
+      # =======================================================================
+      machine-config: 'false'
