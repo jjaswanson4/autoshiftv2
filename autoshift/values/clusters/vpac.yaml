@@ -113,6 +113,43 @@ clusters:
             multicastSnooping: false
             ports: []                          # lab: no process bus B / PRP LAN B cabled, so an
                                                # isolated bridge keeps the relay's second NIC present
+          # ODF Multus public network: eno8403 is native VLAN 30 (10.10.30.0/24, gateway .1). The parent
+          # carries no address; each node gets a mac-vlan shim so it can reach the Ceph pods
+          # (macvlan pods can't talk to their own host through the parent). Shims .41-.43 sit in the
+          # /26 that the NAD's IPAM excludes; the /24 prefix covers the pod range without a route.
+          storage-nic:
+            type: ethernet
+            name: eno8403
+            ipv4: disabled
+            ipv6: disabled
+          odf-public-shim:
+            type: mac-vlan
+            name: odf-pub-shim
+            base: eno8403
+            ipv4: static
+            ipv6: disabled
+      hosts:
+        vpac-node1:
+          networking:
+            interfaces:
+              odf-public-shim:
+                ipv4:
+                  addresses:
+                    - {ip: 10.10.30.41, prefixLength: 24}
+        vpac-node2:
+          networking:
+            interfaces:
+              odf-public-shim:
+                ipv4:
+                  addresses:
+                    - {ip: 10.10.30.42, prefixLength: 24}
+        vpac-node3:
+          networking:
+            interfaces:
+              odf-public-shim:
+                ipv4:
+                  addresses:
+                    - {ip: 10.10.30.43, prefixLength: 24}
       # PTP: IEC 61850-9-3 power profile client on the dedicated PTP NIC eno8603 (VLAN 22 access,
       # frames arrive untagged). Grandmaster: Meinberg microSync, two-step, behind a one-step P2P
       # transparent clock (EKI-2). ptp4l.conf is the one field-proven on these NICs in the KVM era
