@@ -33,6 +33,17 @@ managedClusterSets:
       # Time: PTP Operator (profile per cluster), chronyd masked (phc2sys owns the system clock)
       ptp: 'true'
       machine-config: 'true'
+      # Internal image registry for vPAC images (node agent, later relay container disks):
+      # one replica on an ODF RBD filesystem volume
+      imageregistry: 'true'
+      imageregistry-management-state: Managed
+      imageregistry-replicas: '1'
+      imageregistry-storage-type: pvc
+      imageregistry-pvc-access-mode: ReadWriteOnce
+      imageregistry-pvc-size: 50Gi
+      imageregistry-pvc-storage-class: ocs-storagecluster-ceph-rbd
+      imageregistry-pvc-volume-mode: Filesystem
+      imageregistry-rollout-strategy: Recreate
       # CPU isolation, RT kernel, hugepages (full-mode PerformanceProfile per cluster)
       workload-partitioning: 'true'
     config:
