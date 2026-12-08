@@ -202,9 +202,10 @@ clusters:
             remediationStrategy: OutOfServiceTaint
             retrycount: 5
             retryinterval: '5s'
-            timeout: '60s'
+            timeout: '180s'                    # whole agent run: power off + power on
             sharedparameters:
               '--ssl-insecure': ''
+              '--power-timeout': '60'          # iDRAC reports On after >20 s (fence test 2026-12-08)
               '--systems-uri': '/redfish/v1/Systems/System.Embedded.1'
             nodeparameters:
               '--ip':
