@@ -3,6 +3,9 @@ kind: HyperConverged
 metadata:
   name: kubevirt-hyperconverged
   namespace: openshift-cnv
+  annotations:
+    deployOVS: 'false'
+    kubevirt.kubevirt.io/jsonpatch: '[{"op":"add","path":"/spec/configuration/developerConfiguration/featureGates/-","value":"EnableVirtioFsStorageVolumes"}]'
 spec:
   defaultRuntimeClass: performance-workload-partitioning
   vmStateStorageClass: lvms-local
