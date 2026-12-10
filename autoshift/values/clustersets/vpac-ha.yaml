@@ -73,5 +73,11 @@ managedClusterSets:
         # CRI-O honours the relay pods' cpu-load-balancing / cpu-quota / irq-load-balancing
         # annotations.
         defaultRuntimeClass: performance-workload-partitioning
+        # ABB's relay template mounts a virtiofs share "ptp" carrying the host's ptp_status (written
+        # by vpac-node-agent). Virtiofs from a PVC needs KubeVirt's EnableVirtioFsStorageVolumes gate,
+        # which HCO doesn't expose: this jsonpatch sets it, and HCO reports TaintedConfiguration
+        # (unsupported). Accepted for the lab on 2026-12-10; production needs a supported path.
+        annotations:
+          kubevirt.kubevirt.io/jsonpatch: '[{"op":"add","path":"/spec/configuration/developerConfiguration/featureGates/-","value":"EnableVirtioFsStorageVolumes"}]'
       storageNodes:
         infraRole: false                       # control-plane nodes: don't add the infra role
