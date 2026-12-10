@@ -108,9 +108,9 @@ clusters:
                   sizePercent: 90
                   overprovisionRatio: 10
       # VM networks (ansible-vpac docs/ARCHITECTURE.md "Network layout"). Lab cabling puts the
-      # station bus (native VLAN 21) and the process bus (tagged VLAN 20) on one port, eno8503:
+      # station bus (native VLAN 21) and the process bus (tagged VLAN 25, TB_PROCESS) on one port, eno8503:
       # a lab-only deviation, since the process bus belongs on a dedicated NIC per relay. Here the
-      # process bus still gets its own single-port bridge, on the VLAN 20 subinterface, so it never
+      # process bus still gets its own single-port bridge, on the VLAN 25 subinterface, so it never
       # crosses the station bridge. eno8603 (PTP, VLAN 22) and eno8403 (storage) are left alone.
       networking:
         interfaces:
@@ -120,11 +120,14 @@ clusters:
             state: up
             ports:
               - eno8503
+          # Process bus A rides VLAN 25 (TB_PROCESS): that's where the Typhoon HIL publishes SV on eki1.
+          # VLAN 20 (VPAC_PROC_BUS) has no SV source. Moved 2026-12-10 (Houston); the old eno8503.20
+          # was removed from the nodes.
           procbus-a-vlan:
             type: vlan
-            name: eno8503.20
+            name: eno8503.25
             state: up
-            id: 20
+            id: 25
             base: eno8503
           procbus-a:
             type: linux-bridge
@@ -132,7 +135,7 @@ clusters:
             state: up
             multicastSnooping: false           # SV / GOOSE multicast floods to every relay port
             ports:
-              - eno8503.20
+              - eno8503.25
           procbus-b:
             type: linux-bridge
             name: br-procbus-b
