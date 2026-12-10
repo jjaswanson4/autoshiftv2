@@ -14,6 +14,12 @@
 #   featureGates             Overrides for the feature gates below, by name (booleans). Gates not
 #                            listed keep the values shown. incrementalBackup is set by the virt-cbt
 #                            label instead.
+#   annotations              Extra HyperConverged annotations (string values), added next to
+#                            deployOVS. Mainly for HCO's documented escape hatch,
+#                            kubevirt.kubevirt.io/jsonpatch (and its cdi/cna/ssp siblings), which
+#                            reaches KubeVirt settings HCO doesn't expose. HCO then reports
+#                            TaintedConfiguration: an unsupported configuration. Without this key the
+#                            mustonlyhave policy strips any annotation added by hand.
 #
 # Changed Block Tracking (the incrementalBackup feature gate) is Developer Preview in OpenShift
 # Virtualization 4.22. Its fields exist from operator 4.22 on and earlier custom resource
@@ -33,6 +39,11 @@ object-templates-raw: |
   {{hub- $runtimeClass := (index $virt "defaultRuntimeClass" | default "") hub}}
   {{hub- $vmStateSC := (index $virt "vmStateStorageClass" | default "") hub}}
   {{hub- $hostDevices := (index $virt "permittedHostDevices" | default dict) hub}}
+  {{hub- $hcoAnnotations := (index $virt "annotations" | default dict) hub}}
+  {{hub- range $k, $v := $hcoAnnotations hub}}
+  {{hub- if eq $k "deployOVS" hub}}{{hub fail "openshift-virtualization: config.virt.annotations can't set deployOVS (the policy owns it)" hub}}{{hub- end hub}}
+  {{hub- if not (kindIs "string" $v) hub}}{{hub fail (printf "openshift-virtualization: config.virt.annotations.%s must be a string (quote JSON patches)" $k) hub}}{{hub- end hub}}
+  {{hub- end hub}}
   {{hub- $gates := (dict "enableCommonBootImageImport" true "downwardMetrics" false "disableMDevConfiguration" false "enableApplicationAwareQuota" false "deployKubeSecondaryDNS" false "alignCPUs" false "deployVmConsoleProxy" false "persistentReservation" false "autoResourceLimits" false) hub}}
   {{hub- range $gate, $value := (index $virt "featureGates" | default dict) hub}}
   {{hub- if eq $gate "incrementalBackup" hub}}{{hub fail "openshift-virtualization: set incrementalBackup with the virt-cbt label, not config.virt.featureGates" hub}}{{hub- end hub}}
@@ -56,6 +67,9 @@ object-templates-raw: |
         name: kubevirt-hyperconverged
         annotations:
           deployOVS: 'false'
+  {{hub- range $k, $v := $hcoAnnotations hub}}
+          {{hub $k | toRawJson hub}}: {{hub $v | toRawJson hub}}
+  {{hub- end hub}}
         namespace: openshift-cnv
       spec:
         virtualMachineOptions:
