@@ -272,8 +272,9 @@ clusters:
         performanceProfile:
           spec:
             cpu:
-              reserved: '0-3'                  # platform (workload partitioning pins management pods here)
-              isolated: '4-15'                 # relay vCPUs, emulator/vhost core, IRQ anchor
+              reserved: '0-1'                  # platform (workload partitioning pins management pods here);
+                                               # 2 cores on these SMT-off nodes, low etcd churn (2026-12-10)
+              isolated: '2-15'                 # relay vCPUs, emulator/vhost core, IRQ anchor
             nodeSelector:
               node-role.kubernetes.io/master: ''
             machineConfigPoolSelector:
