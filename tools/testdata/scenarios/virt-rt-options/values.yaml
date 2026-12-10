@@ -1,7 +1,8 @@
 # OpenShift Virtualization for low-latency, pinned virtual machines: a default RuntimeClass from a
 # PerformanceProfile, a StorageClass for persistent VM state, a permitted PCI host device and a
-# feature gate override. Guards the optional defaultRuntimeClass, vmStateStorageClass,
-# permittedHostDevices and featureGates settings of policy-virtualization-hyperconverged.
+# feature gate override and an HCO jsonpatch annotation. Guards the optional defaultRuntimeClass,
+# vmStateStorageClass, permittedHostDevices, featureGates and annotations settings of
+# policy-virtualization-hyperconverged.
 hubClusterSets:
   hub:
     labels:
@@ -16,3 +17,5 @@ hubClusterSets:
               resourceName: intel.com/e810
         featureGates:
           alignCPUs: true
+        annotations:
+          kubevirt.kubevirt.io/jsonpatch: '[{"op":"add","path":"/spec/configuration/developerConfiguration/featureGates/-","value":"EnableVirtioFsStorageVolumes"}]'
