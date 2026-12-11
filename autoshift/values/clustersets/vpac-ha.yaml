@@ -50,27 +50,11 @@ managedClusterSets:
       imageregistry-rollout-strategy: Recreate
       # CPU isolation, RT kernel, hugepages (full-mode PerformanceProfile per cluster)
       workload-partitioning: 'true'
-      # vPAC GitOps (openshift-vpac gitops/): OpenShift GitOps with a standalone, cluster-scoped team
-      # Argo CD "vpac" in openshift-gitops-vpac. The hub's vpac-sites ApplicationSet delivers each
-      # site's Application to it with the ACM pull model; vpac: 'true' (autoshift.io/vpac) selects
-      # the site for openshift-vpac's hub policies (repository Secret, console plugin).
-      gitops: 'true'
-      gitops-channel: gitops-1.21
-      gitops-source: redhat-operators
-      gitops-source-namespace: openshift-marketplace
-      gitops-subscription-name: openshift-gitops-operator
-      gitops-disable-default-argocd: 'true'
-      gitops-dev: 'true'
-      gitops-dev-team-vpac: standalone
-      gitops-dev-team-vpac-cluster-scoped: 'true'
+      # vPAC GitOps (openshift-vpac gitops/): the hub's Argo CD pushes the vPAC charts to each site
+      # (no Argo CD on the site, to save its CPU). vpac: 'true' (autoshift.io/vpac) selects the site
+      # for openshift-vpac's hub policy vpac-console (console plugin enablement).
       vpac: 'true'
     config:
-      gitops:
-        teams:
-          vpac:
-            # system:cluster-admins is always admin; this adds the OpenShift group of the same role.
-            gitops_rbac_policies:
-              - 'g, cluster-admins, role:admin'
       machine-config:
         machineConfigs:
           # PTP's phc2sys disciplines the system clock (ptp profile, phc2sysOpts -a -r), so chronyd
