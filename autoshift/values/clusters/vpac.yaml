@@ -104,6 +104,13 @@ clusters:
                   volumeMode: Block
       # LVM Storage: the fourth NVMe, for pinned relay disks (StorageClass lvms-vpac-local)
       lvm:
+        # Pinned (manual upgrades): the OperatorPolicy approves only listed CSVs. 4.22.1 arrived by
+        # auto-upgrade on 2026-12-11 and added lvms-default-deny, a deny-all NetworkPolicy, to its
+        # namespace. LVMS shares openshift-storage with ODF here, so it cut Ceph off (mon quorum lost
+        # for ~10 h; stopgap NetworkPolicy odf-allow-all in openshift-vpac sites/houston-lab/vpac).
+        # Review each LVMS release before adding it here; the proper fix is LVMS in its own namespace.
+        versions:
+          - lvms-operator.v4.22.1
         lvmCluster:
           storage:
             deviceClasses:
