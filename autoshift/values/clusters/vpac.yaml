@@ -58,6 +58,16 @@ clusters:
           # a fresh StorageCluster never goes Ready. Small requests keep them cheap (~0.9 CPU in all);
           # CephFS also gives an RWX filesystem class.
           resources:
+            # mgr: lean asks 500m, and rook gives the cmd-proxy sidecar the same, so each mgr pod requests
+            # ~1.1 CPU. Measured peak 0.012 CPU over 6 h; 250m returns ~0.5 CPU on each mgr node, which
+            # the relays need with 3 reserved cores (2026-12-11).
+            mgr:
+              requests:
+                cpu: 250m
+                memory: 1Gi
+              limits:
+                cpu: '1'
+                memory: 2Gi
             rgw:
               requests:
                 cpu: 300m
@@ -288,9 +298,10 @@ clusters:
         performanceProfile:
           spec:
             cpu:
-              reserved: '0-1'                  # platform (workload partitioning pins management pods here);
-                                               # 2 cores on these SMT-off nodes, low etcd churn (2026-12-10)
-              isolated: '2-15'                 # relay vCPUs, emulator/vhost core, IRQ anchor
+              reserved: '0-2'                  # platform (workload partitioning pins management pods here);
+                                               # 3 cores on these SMT-off nodes. 2 (0-1, 2026-12-10) saturated
+                                               # node3 (load ~35-47, nmstate/cluster-proxy restarts), 2026-12-11
+              isolated: '3-15'                 # relay vCPUs, emulator/vhost core, IRQ anchor
             nodeSelector:
               node-role.kubernetes.io/master: ''
             machineConfigPoolSelector:
