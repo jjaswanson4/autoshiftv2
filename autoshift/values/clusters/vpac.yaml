@@ -8,7 +8,31 @@
 # ==============================================================================
 clusters:
   vpac:
+    labels:
+      # Platform Prometheus/Alertmanager on ODF instead of emptyDir (config.clusterMonitoring)
+      cluster-monitoring: 'true'
     config:
+      # Platform monitoring storage. Measured 2026-12-12: ~23.1k samples/s per replica, 1.46 B/sample
+      # in compacted blocks, ~3.4 GB/day of blocks, so 15 days is ~51 GB plus ~2 GB WAL/head.
+      # 100Gi per replica with a 85GB size cap leaves room for compaction and series growth. RBD
+      # is replica 3: 2 x (100 + 10) Gi = 660 GiB raw of ~15.7 TiB free.
+      clusterMonitoring:
+        prometheusK8s:
+          retention: 15d
+          retentionSize: 85GB
+          volumeClaimTemplate:
+            spec:
+              storageClassName: ocs-storagecluster-ceph-rbd
+              resources:
+                requests:
+                  storage: 100Gi
+        alertmanagerMain:
+          volumeClaimTemplate:
+            spec:
+              storageClassName: ocs-storagecluster-ceph-rbd
+              resources:
+                requests:
+                  storage: 10Gi
       # ODF: three data NVMe per node, by exact path
       localStorage:
         localVolumes:
