@@ -1,7 +1,16 @@
 object-templates-raw: |
   {{hub $defaultSC := index .ManagedClusterLabels "autoshift.io/odf-default-storageclass" | default "ocs-storagecluster-ceph-rbd" hub}}
+  {{- /* Only touch what needs it: the intended default, and any other class that claims to be the
+         default. Setting "false" on every class fights operators that own their classes and strip
+         the annotation (ocs-operator on ocs-storagecluster-ceph-rgw): a write every few seconds
+         and a policy flapping Compliant/NonCompliant. */}}
   {{- $storageclasses := (lookup "storage.k8s.io/v1" "StorageClass" "" "").items }}
   {{- range $sc := $storageclasses }}
+  {{- $isDefault := "" }}
+  {{- if $sc.metadata.annotations }}
+  {{- $isDefault = printf "%v" (index $sc.metadata.annotations "storageclass.kubernetes.io/is-default-class") }}
+  {{- end }}
+  {{- if or (eq $sc.metadata.name "{{hub $defaultSC hub}}") (eq $isDefault "true") }}
   - complianceType: musthave
     objectDefinition:
       apiVersion: storage.k8s.io/v1
@@ -10,4 +19,5 @@ object-templates-raw: |
         name: {{ $sc.metadata.name }}
         annotations:
           storageclass.kubernetes.io/is-default-class: '{{ if eq $sc.metadata.name "{{hub $defaultSC hub}}" }}true{{ else }}false{{ end }}'
+  {{- end }}
   {{- end }}
