@@ -261,7 +261,11 @@ Prints one error per line.
 {{- end }}
 {{- end }}
 {{- end }}
+{{- $labels := $.labels | default dict }}
 {{- with $ac.argocdAgent }}
+{{- if ne (toString (index $labels "gitops" | default "false")) "true" }}
+{{ printf "%s: clusterInstall.argocd.argocdAgent needs the gitops label set to 'true' on the cluster (or its clusterset): AutoShift's gitops policy installs the GitOps operator the agent runs on" $path }}
+{{- end }}
 {{- if not .principalServer }}
 {{ printf "%s: clusterInstall.argocd.argocdAgent.principalServer is required" $path }}
 {{- end }}
@@ -364,7 +368,7 @@ Prints one error per line.
     {{- end }}
 
     {{/* ===== method: argocd (validated on the merged cluster > clusterset > default config) ===== */}}
-    {{- $argoErrorStr := (include "autoshift.validate-cluster-install-argocd" (dict "path" $path "config" $merged.config)) | trim }}
+    {{- $argoErrorStr := (include "autoshift.validate-cluster-install-argocd" (dict "path" $path "config" $merged.config "labels" $merged.labels)) | trim }}
     {{- if $argoErrorStr }}
       {{- range splitList "\n" $argoErrorStr }}
         {{- $errors = append $errors . }}

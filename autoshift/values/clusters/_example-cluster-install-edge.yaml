@@ -162,6 +162,8 @@ clusters:
           #   principalServer: argocd-agent-principal-argocd-agent-principal.apps.hub.example.com  # principal Route host[:port] (443 default)
           #   agentMode: managed         # managed | autonomous
           #   issuerRef: { name: argocd-agent-ca, kind: Issuer }   # cert-manager issuer for the agent client cert
+          #   # needs labels.gitops: 'true': AutoShift's gitops policy installs the operator and adds the
+          #   # agent namespace to ARGOCD_CLUSTER_CONFIG_NAMESPACES
           # clusterCurator:              # AAP prehooks via ClusterCurator
           #   towerAuthSecret: aap-credentials-for-acm
           #   prehook:

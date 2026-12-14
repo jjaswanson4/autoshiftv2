@@ -314,6 +314,9 @@ Error: {{ join "; " $errors | quote }}
 {{- if $ac.argocdAgent }}
 {{- $argocdAgent = deepCopy $ac.argocdAgent }}
 {{- $_ := set $argocdAgent "enabled" (dig "enabled" "true" $argocdAgent | toString) }}
+{{- /* AutoShift's gitops policy installs the GitOps operator and adds the agent namespace to its
+     ARGOCD_CLUSTER_CONFIG_NAMESPACES; a second Subscription would conflict with it. */}}
+{{- $_ := set $argocdAgent "installOperator" "false" }}
 {{- end }}
 
 {{- $out := dict

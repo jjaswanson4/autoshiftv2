@@ -49,6 +49,13 @@ func TestAutoshiftChart_ClusterInstallArgocdRejects(t *testing.T) {
 		{"eso without pull key", "      clusterInstall:\n        argocd:\n          secrets:\n            source: eso\n            eso:\n              secretStoreRef: { name: vault }\n              bmc: { key: bmc/default }\n", "secrets.eso.pullSecret.key is required"},
 	}
 
+	// argocdAgent needs the gitops label (AutoShift's gitops policy installs the operator).
+	cases = append(cases, struct {
+		name     string
+		override string
+		want     string
+	}{"agent without gitops label", "      clusterInstall:\n        argocd:\n          argocdAgent:\n            principalNamespace: argocd-agent-principal\n            principalServer: principal.example.com\n", "argocdAgent needs the gitops label"})
+
 	dir := t.TempDir()
 	for i, tc := range cases {
 		tc := tc

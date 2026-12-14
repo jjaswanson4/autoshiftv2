@@ -4,6 +4,8 @@
 {{- $principalNs := .Values.argocdAgent.principalNamespace }}
 {{- $principalServer := .Values.argocdAgent.principalServer }}
 {{- $agentMode := .Values.argocdAgent.agentMode | default "managed" }}
+{{- /* installOperator "false": something else (AutoShift's gitops policy) installs the GitOps operator */}}
+{{- $installOperator := ne (dig "installOperator" "true" .Values.argocdAgent | toString) "false" }}
 ---
 apiVersion: v1
 kind: ServiceAccount
@@ -164,6 +166,7 @@ spec:
                   kind: Namespace
                   metadata:
                     name: $AGENT_NAME
+{{- if $installOperator }}
                 argocd-agent-subscription.yaml: |
                   ---
                   apiVersion: operators.coreos.com/v1alpha1
@@ -172,11 +175,17 @@ spec:
                     name: openshift-gitops-operator
                     namespace: openshift-operators
                   spec:
-                    channel: latest
+                    channel: {{ dig "operatorChannel" "latest" .Values.argocdAgent }}
                     installPlanApproval: Automatic
                     name: openshift-gitops-operator
                     source: redhat-operators
                     sourceNamespace: openshift-marketplace
+                    config:
+                      env:
+                        # the agent needs cluster-scoped RBAC (it watches namespaces)
+                        - name: ARGOCD_CLUSTER_CONFIG_NAMESPACES
+                          value: "openshift-gitops,$AGENT_NAME"
+{{- end }}
                 argocd-agent-principal-ca.yaml: |
                   ---
                   # Not "argocd-agent-ca": the operator owns <instance>-ca for its own CA, and the spoke
