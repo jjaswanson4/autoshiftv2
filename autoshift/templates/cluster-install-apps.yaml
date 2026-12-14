@@ -95,6 +95,14 @@ spec:
         - /metadata/annotations/baremetalhost.metal3.io~1status
       jqPathExpressions:
         - .metadata.annotations["baremetalhost.metal3.io/paused"]
+    # Install-step Jobs: the pod template is immutable. Without this, any later chart change to a
+    # Job breaks every installed cluster's sync ("field is immutable"). With RespectIgnoreDifferences
+    # the live template is kept; delete a Job to re-run it with the new template.
+    - group: batch
+      kind: Job
+      jsonPointers:
+        - /spec/template
+        - /spec/selector
     - group: cluster.open-cluster-management.io
       kind: ManagedCluster
       jsonPointers:

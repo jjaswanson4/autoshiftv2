@@ -862,6 +862,9 @@ labels as usual.
 | 5 | auto-approve agents once every host has registered (`autoApproveHosts`; pins the install disk from `rootDeviceHints`); pull mode: update-agents / update-manifests; argocd-agent registration (`argocdAgent`) |
 
 The Application syncs automatically (`selfHeal: true`, `prune: false`) and retries with backoff.
+Install-step Jobs run once. After a chart upgrade, their pod template differences are ignored (Job
+templates are immutable). To re-run a step with the new template, delete its Job and Argo recreates
+it.
 Status fields that the Jobs and controllers patch are in `ignoreDifferences`.
 
 ### Rollout order
