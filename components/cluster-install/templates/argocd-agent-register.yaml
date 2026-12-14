@@ -178,6 +178,7 @@ spec:
                   data:
                     tls.crt: $ca_crt_b64
                     tls.key: ""
+                    ca.crt: $ca_crt_b64
                 argocd-agent-client-tls.yaml: |
                   ---
                   apiVersion: v1
@@ -268,7 +269,14 @@ spec:
                                 PRINCIPAL_SERVER=\$(oc get configmap argocd-agent-setup-config -n \$AGENT_NS -o jsonpath='{.data.principalServer}')
                                 AGENT_MODE=\$(oc get configmap argocd-agent-setup-config -n \$AGENT_NS -o jsonpath='{.data.agentMode}')
 
-                                echo "Creating ArgoCD instance for agent \$AGENT_NAME..."
+                                # principalServer may be a URL (https://host[:port]) or host[:port]; default port 443 (Route)
+                                PRINCIPAL_HOSTPORT=\${PRINCIPAL_SERVER#*://}
+                                PRINCIPAL_HOSTPORT=\${PRINCIPAL_HOSTPORT%%/*}
+                                PRINCIPAL_HOST=\${PRINCIPAL_HOSTPORT%%:*}
+                                PRINCIPAL_PORT=443
+                                if [ "\$PRINCIPAL_HOSTPORT" != "\$PRINCIPAL_HOST" ]; then PRINCIPAL_PORT=\${PRINCIPAL_HOSTPORT##*:}; fi
+
+                                echo "Creating ArgoCD instance for agent \$AGENT_NAME (\$AGENT_MODE -> \$PRINCIPAL_HOST:\$PRINCIPAL_PORT)..."
                                 cat <<ARGOEOF | oc apply -f-
                                 apiVersion: argoproj.io/v1beta1
                                 kind: ArgoCD
@@ -281,8 +289,14 @@ spec:
                                   argoCDAgent:
                                     agent:
                                       enabled: true
+                                      creds: "mtls:any"
                                       client:
-                                        server: "\$PRINCIPAL_SERVER"
+                                        principalServerAddress: "\$PRINCIPAL_HOST"
+                                        principalServerPort: "\$PRINCIPAL_PORT"
+                                        mode: "\$AGENT_MODE"
+                                      tls:
+                                        secretName: argocd-agent-client-tls
+                                        rootCASecretName: argocd-agent-ca
                                 ARGOEOF
 
                                 echo "Waiting for ArgoCD Redis to be ready..."
@@ -330,17 +344,20 @@ spec:
                 if [[ " $existing_refs " =~ " $configmap_name " ]]; then
                   echo "$aci already references $configmap_name, skipping patch"
                 else
+                  # JSON-patch "add .../-" fails when the list doesn't exist yet: create it instead
+                  if [ -n "$existing_refs" ]; then
+                    add_ref='{"op": "add", "path": "/spec/manifestsConfigMapRefs/-", "value": {"name": "'$configmap_name'"}}'
+                  else
+                    add_ref='{"op": "add", "path": "/spec/manifestsConfigMapRefs", "value": [{"name": "'$configmap_name'"}]}'
+                  fi
                   # In push mode (no pull-mode update-manifests Job), also release holdInstallation
                   if [ "$REGISTRATION_MODE" != "pull" ]; then
-                    oc patch "$aci" -n "$CLUSTER_NAMESPACE" --type=json -p '[
-                      {"op": "add", "path": "/spec/manifestsConfigMapRefs/-", "value": {"name": "'$configmap_name'"}},
+                    oc patch "$aci" -n "$CLUSTER_NAMESPACE" --type=json -p '['"$add_ref"',
                       {"op": "replace", "path": "/spec/holdInstallation", "value": false}
                     ]'
                     echo "Successfully patched $aci (added manifests + released holdInstallation)"
                   else
-                    oc patch "$aci" -n "$CLUSTER_NAMESPACE" --type=json -p '[
-                      {"op": "add", "path": "/spec/manifestsConfigMapRefs/-", "value": {"name": "'$configmap_name'"}}
-                    ]'
+                    oc patch "$aci" -n "$CLUSTER_NAMESPACE" --type=json -p '['"$add_ref"']'
                     echo "Successfully patched $aci (added manifests, holdInstallation managed by update-manifests)"
                   fi
                 fi
