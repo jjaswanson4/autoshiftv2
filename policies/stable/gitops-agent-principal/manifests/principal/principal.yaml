@@ -41,3 +41,25 @@ spec:
       server:
         route:
           enabled: true
+---
+# AppProject for Applications that target agent clusters. In managed mode the principal only pushes
+# AppProjects whose sourceNamespaces cover the agent's namespace; "default" covers none, so
+# Applications using it fail on the agent with "project default does not exist".
+apiVersion: argoproj.io/v1alpha1
+kind: AppProject
+metadata:
+  name: edge-agents
+  namespace: argocd-agent-principal
+spec:
+  description: Applications managed through argocd-agent (one hub namespace per agent)
+  sourceNamespaces:
+    - '*'
+  sourceRepos:
+    - '*'
+  destinations:
+    - name: '*'
+      namespace: '*'
+      server: '*'
+  clusterResourceWhitelist:
+    - group: '*'
+      kind: '*'

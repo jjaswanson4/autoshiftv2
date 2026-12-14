@@ -135,6 +135,10 @@ spec:
 
               # --- Step 4: Create cluster secret in principal namespace ---
               echo "Creating cluster secret cluster-$AGENT_NAME in $PRINCIPAL_NAMESPACE..."
+              # Same shape as argocd-agentctl: the principal maps an agent to this Secret by the agent-name
+              # label; the hub-side Argo reaches the agent through the principal's resource proxy using the
+              # client cert (any cert signed by the principal CA).
+              cluster_config="{\"tlsClientConfig\":{\"insecure\":false,\"certData\":\"$client_crt_b64\",\"keyData\":\"$client_key_b64\",\"caData\":\"$ca_crt_b64\"}}"
               cat <<HUBEOF | oc apply -f-
               apiVersion: v1
               kind: Secret
@@ -143,10 +147,12 @@ spec:
                 namespace: $PRINCIPAL_NAMESPACE
                 labels:
                   argocd.argoproj.io/secret-type: cluster
+                  argocd-agent.argoproj-labs.io/agent-name: "$AGENT_NAME"
               type: Opaque
               stringData:
                 name: "$AGENT_NAME"
-                server: "argocd-agent://$AGENT_NAME"
+                server: "https://argocd-agent-principal-resource-proxy.$PRINCIPAL_NAMESPACE.svc:9090?agentName=$AGENT_NAME"
+                config: '$cluster_config'
               HUBEOF
 
               # --- Step 5: Build spoke-side manifests ConfigMap ---
@@ -230,6 +236,22 @@ spec:
                   subjects:
                   - kind: ServiceAccount
                     name: argocd-agent-setup
+                    namespace: $AGENT_NAME
+                argocd-agent-controller-rbac.yaml: |
+                  ---
+                  # The agent's application controller deploys into any namespace (same grant AutoShift
+                  # gives its infra ArgoCD); the operator's cluster-scoped default role is read-only.
+                  apiVersion: rbac.authorization.k8s.io/v1
+                  kind: ClusterRoleBinding
+                  metadata:
+                    name: cluster-admin-$AGENT_NAME-argocd-agent-application-controller
+                  roleRef:
+                    apiGroup: rbac.authorization.k8s.io
+                    kind: ClusterRole
+                    name: cluster-admin
+                  subjects:
+                  - kind: ServiceAccount
+                    name: argocd-agent-argocd-application-controller
                     namespace: $AGENT_NAME
                 argocd-agent-setup-config.yaml: |
                   ---

@@ -933,7 +933,26 @@ the principal can watch Applications in every namespace.
 Agent enrollment happens at install time. With `argocdAgent` set, the AgentClusterInstall is held,
 and the wave-5 Job issues a client certificate (CN = agent name) from `argocd-agent-ca`. It
 injects the spoke's GitOps operator, agent `ArgoCD` and certificates as install manifests, then
-releases the hold. Enabling `argocdAgent` on an already-installed cluster does nothing.
+releases the hold. Enabling `argocdAgent` on an already-installed cluster does nothing. The cluster
+also needs `gitops: 'true'`: AutoShift's gitops policy installs the spoke's GitOps operator and adds
+the agent namespace to its `ARGOCD_CLUSTER_CONFIG_NAMESPACES`.
+
+To deploy to an agent cluster (managed mode), create the Application on the hub in the agent's
+namespace (the cluster name by default), with project `edge-agents` and destination `name: <agent>`:
+
+```yaml
+apiVersion: argoproj.io/v1alpha1
+kind: Application
+metadata:
+  name: my-app
+  namespace: my-edge-cluster        # agent namespace on the hub
+spec:
+  project: edge-agents              # pushed to agents by the principal; "default" is not
+  destination:
+    name: my-edge-cluster           # rewritten to in-cluster on the agent
+    namespace: my-app
+  source: { repoURL: ..., path: ..., targetRevision: ... }
+```
 
 ## AWS Cluster Provisioning
 
