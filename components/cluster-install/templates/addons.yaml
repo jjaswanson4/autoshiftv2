@@ -52,11 +52,9 @@ spec:
 apiVersion: rbac.authorization.k8s.io/v1
 kind: Role
 metadata:
-  name: governance-hub-templating-secret-reader
+  # Per cluster: a Role shared by several cluster Applications would be OutOfSync in all but one
+  name: governance-hub-templating-secret-reader-{{ $.Values.clusterName }}
   namespace: {{ .namespace }}
-  annotations:
-    "helm.sh/resource-policy": keep
-    "argocd.argoproj.io/sync-options": "Prune=false"
 rules:
   - apiGroups: [""]
     resources: ["secrets"]
@@ -70,7 +68,7 @@ metadata:
 roleRef:
   apiGroup: rbac.authorization.k8s.io
   kind: Role
-  name: governance-hub-templating-secret-reader
+  name: governance-hub-templating-secret-reader-{{ $.Values.clusterName }}
 subjects:
   - apiGroup: rbac.authorization.k8s.io
     kind: User
