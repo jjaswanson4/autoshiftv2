@@ -918,7 +918,15 @@ Set `gitops-agent-principal: 'true'` on the hub clusterset. Requires cert-manage
 2. Deploys an `ArgoCD` instance with `argoCDAgent.principal` enabled (mTLS auth, CN = agent
    name) and a Route for the principal server
 
-Point clusters at it with `argocd.argocdAgent.principalServer`.
+Point clusters at it with `argocd.argocdAgent.principalServer`, the principal Route host
+(`argocd-agent-principal-argocd-agent-principal.apps.<hub domain>`). The namespace
+`argocd-agent-principal` is added to the GitOps operator's `ARGOCD_CLUSTER_CONFIG_NAMESPACES`, so
+the principal can watch Applications in every namespace.
+
+Agent enrollment happens at install time. With `argocdAgent` set, the AgentClusterInstall is held,
+and the wave-5 Job issues a client certificate (CN = agent name) from `argocd-agent-ca`. It
+injects the spoke's GitOps operator, agent `ArgoCD` and certificates as install manifests, then
+releases the hold. Enabling `argocdAgent` on an already-installed cluster does nothing.
 
 ## AWS Cluster Provisioning
 

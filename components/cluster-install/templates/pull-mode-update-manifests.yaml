@@ -178,6 +178,16 @@ spec:
                               defaultMode: 420
               EOF
 
+{{- if and .Values.argocdAgent (eq (.Values.argocdAgent.enabled | default "false" | toString) "true") }}
+              # argocd-agent enrollment also injects install manifests: don't release holdInstallation
+              # until the argocd-agent Job (same wave) has added its ConfigMap to the ACI.
+              agent_cm="{{ .Values.clusterName }}-argocd-agent-manifests"
+              echo "Waiting for $agent_cm in manifestsConfigMapRefs before releasing holdInstallation..."
+              until oc get agentclusterinstall -n {{ .Values.namespace }} -ojsonpath='{.items[*].spec.manifestsConfigMapRefs[*].name}' | tr ' ' '\n' | grep -qx "$agent_cm"; do
+                sleep 10
+              done
+{{- end }}
+
               # Patch the AgentClusterInstall to reference the import manifests
               echo "Patching AgentClusterInstall to add import manifests..."
               for aci in $(oc get agentclusterinstall -n {{ .Values.namespace }} -oname); do

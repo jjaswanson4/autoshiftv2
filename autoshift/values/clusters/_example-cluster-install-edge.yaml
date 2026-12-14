@@ -159,7 +159,7 @@ clusters:
           #     bmc: { key: bmc/default, usernameProperty: username, passwordProperty: password }
           # argocdAgent:                 # enroll with a hub argocd-agent principal (wave 5)
           #   principalNamespace: argocd-agent-principal
-          #   principalServer: https://argocd-agent-principal.apps.hub.example.com
+          #   principalServer: argocd-agent-principal-argocd-agent-principal.apps.hub.example.com  # principal Route host[:port] (443 default)
           #   agentMode: managed         # managed | autonomous
           # clusterCurator:              # AAP prehooks via ClusterCurator
           #   towerAuthSecret: aap-credentials-for-acm
