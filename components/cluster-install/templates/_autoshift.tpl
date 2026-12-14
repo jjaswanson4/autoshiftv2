@@ -324,6 +324,7 @@ Error: {{ join "; " $errors | quote }}
   "deployMethod" "argocd"
   "createSecrets" "false"
   "waitForSecrets" "true"
+  "rejectSiteConfigClusterInstance" "true"
   "pullSecretName" (printf "%s-pull-secret" $name)
   "pullSecret" (dict)
   "externalSecrets" $es
