@@ -177,17 +177,18 @@ spec:
                     name: openshift-gitops-operator
                     source: redhat-operators
                     sourceNamespace: openshift-marketplace
-                argocd-agent-ca.yaml: |
+                argocd-agent-principal-ca.yaml: |
                   ---
+                  # Not "argocd-agent-ca": the operator owns <instance>-ca for its own CA, and the spoke
+                  # instance is named argocd-agent. Certificate only, no key.
                   apiVersion: v1
                   kind: Secret
                   metadata:
-                    name: argocd-agent-ca
+                    name: argocd-agent-principal-ca
                     namespace: $AGENT_NAME
-                  type: kubernetes.io/tls
+                  type: Opaque
                   data:
                     tls.crt: $ca_crt_b64
-                    tls.key: ""
                     ca.crt: $ca_crt_b64
                 argocd-agent-client-tls.yaml: |
                   ---
@@ -306,7 +307,7 @@ spec:
                                         mode: "\$AGENT_MODE"
                                       tls:
                                         secretName: argocd-agent-client-tls
-                                        rootCASecretName: argocd-agent-ca
+                                        rootCASecretName: argocd-agent-principal-ca
                                 ARGOEOF
 
                                 echo "Waiting for ArgoCD Redis to be ready..."
