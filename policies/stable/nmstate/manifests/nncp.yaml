@@ -85,9 +85,17 @@ object-templates-raw: |
         {{hub- $bondPorts := (index $iface "ports" | default list) hub}}
               link-aggregation:
                 mode: {{hub $bondMode hub}}
-        {{hub- if $bondMiimon hub}}
+        {{hub- $bondOpts := (index $iface "options" | default dict) hub}}
+        {{hub- if or $bondMiimon $bondOpts hub}}
                 options:
+        {{hub- if $bondMiimon hub}}
                   miimon: {{hub $bondMiimon hub}}
+        {{hub- end hub}}
+        {{hub- range $optKey, $optVal := $bondOpts hub}}
+        {{hub- if not (and $bondMiimon (eq $optKey "miimon")) hub}}
+                  {{hub $optKey hub}}: {{hub $optVal | quote hub}}
+        {{hub- end hub}}
+        {{hub- end hub}}
         {{hub- end hub}}
         {{hub- if (gt (len $bondPorts) 0) hub}}
                 port:
@@ -298,9 +306,17 @@ object-templates-raw: |
           {{hub- $bondMiimon := (index $topoIface "miimon" | default "") hub}}
               link-aggregation:
                 mode: {{hub $bondMode hub}}
-          {{hub- if $bondMiimon hub}}
+          {{hub- $bondOpts := (index $topoIface "options" | default dict) hub}}
+          {{hub- if or $bondMiimon $bondOpts hub}}
                 options:
+          {{hub- if $bondMiimon hub}}
                   miimon: {{hub $bondMiimon hub}}
+          {{hub- end hub}}
+          {{hub- range $optKey, $optVal := $bondOpts hub}}
+          {{hub- if not (and $bondMiimon (eq $optKey "miimon")) hub}}
+                  {{hub $optKey hub}}: {{hub $optVal | quote hub}}
+          {{hub- end hub}}
+          {{hub- end hub}}
           {{hub- end hub}}
           {{hub- if (gt (len $ports) 0) hub}}
                 port:

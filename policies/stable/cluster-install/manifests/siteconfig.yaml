@@ -414,9 +414,17 @@ object-templates-raw: |
           {{- end }}
                   link-aggregation:
                     mode: {{ $bondMode }}
-          {{- if $bondMiimon }}
+          {{- $bondOpts := (index $topoIface "options" | default dict) }}
+          {{- if or $bondMiimon $bondOpts }}
                     options:
+          {{- if $bondMiimon }}
                       miimon: {{ $bondMiimon }}
+          {{- end }}
+          {{- range $optKey, $optVal := $bondOpts }}
+          {{- if not (and $bondMiimon (eq $optKey "miimon")) }}
+                      {{ $optKey }}: {{ $optVal | quote }}
+          {{- end }}
+          {{- end }}
           {{- end }}
           {{- if (gt (len $ports) 0) }}
                     port:
