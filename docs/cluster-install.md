@@ -890,6 +890,10 @@ Secrets are never taken from values files.
   deprovision and power off).
 - **`allowCascadeDelete: true`**: adds the ArgoCD resources finalizer. Deleting the
   Application deletes the BMHs, ClusterDeployment and the other chart resources.
+- **Reusing hosts for a different cluster** (for example three SNOs becoming one compact
+  cluster): remove the old clusters in one change and add the new one in a later change, after the
+  old BMHs are gone. Otherwise the new Application's `reset-bmcs` and BMHs race the old BMHs,
+  which target the same BMCs.
 - **Before reinstalling** the same hosts, make sure the old Agents and the assisted-service
   host records are gone (delete the namespace and wait). `resetBMCs` with `cleanIronicNodes`
   handles stale Ironic nodes and virtual media.
