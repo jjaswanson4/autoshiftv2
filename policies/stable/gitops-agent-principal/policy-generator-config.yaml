@@ -1,0 +1,43 @@
+apiVersion: policy.open-cluster-management.io/v1
+kind: PolicyGenerator
+metadata:
+  name: gitops-agent-principal
+# Argo CD agent principal on the hub (namespace argocd-agent-principal).
+#
+# 1) policy-gitops-agent-principal-pki: cert-manager PKI. A self-signed root CA (Secret
+#    argocd-agent-ca, tls.crt + tls.key), and from it the principal's gRPC server cert, the resource
+#    proxy cert, and an RSA key for signing JWTs. The cluster-install chart's argocd-agent-register
+#    Job signs each agent's client certificate with argocd-agent-ca (mTLS, CN = agent name).
+# 2) policy-gitops-agent-principal: the JWT signing key in the format the principal reads
+#    (Secret argocd-agent-jwt, key jwt.key), and an ArgoCD instance in principal mode with a
+#    passthrough Route for the agents.
+placementBindingDefaults:
+  name: binding-policy-gitops-agent-principal
+policyDefaults:
+  namespace: ${POLICY_NAMESPACE}
+  remediationAction: ${REMEDIATION}
+  severity: high
+  consolidateManifests: true
+  evaluationInterval:
+    compliant: ${EVAL_COMPLIANT}
+    noncompliant: ${EVAL_NONCOMPLIANT}
+  standards:
+    - ${POLICY_STANDARD_HUB}
+  categories:
+    - CM Configuration Management
+  controls:
+    - CM-2 Baseline Configuration
+  placement:
+    placementPath: placement.yaml
+policies:
+  - name: policy-gitops-agent-principal-pki
+    dependencies:
+      - name: policy-cert-manager-operator-install
+    manifests:
+      - path: manifests/pki
+  - name: policy-gitops-agent-principal
+    dependencies:
+      - name: policy-gitops-agent-principal-pki
+      - name: policy-gitops-operator-install
+    manifests:
+      - path: manifests/principal

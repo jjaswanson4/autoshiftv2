@@ -1,0 +1,43 @@
+apiVersion: v1
+kind: Secret
+metadata:
+  name: argocd-agent-jwt
+  namespace: argocd-agent-principal
+type: Opaque
+data:
+  jwt.key: '{{ fromSecret "argocd-agent-principal" "argocd-agent-jwt-key" "tls.key" }}'
+---
+apiVersion: argoproj.io/v1beta1
+kind: ArgoCD
+metadata:
+  name: argocd
+  namespace: argocd-agent-principal
+spec:
+  controller:
+    enabled: false
+  server:
+    route:
+      enabled: true
+  sourceNamespaces:
+    - '*'
+  argoCDAgent:
+    principal:
+      enabled: true
+      # Agents authenticate with a client certificate signed by argocd-agent-ca; CN is the agent name.
+      auth: 'mtls:CN=([^,]+)'
+      namespace:
+        allowedNamespaces:
+          - '*'
+      tls:
+        secretName: argocd-agent-principal-tls
+        rootCASecretName: argocd-agent-ca
+        insecureGenerate: false
+      jwt:
+        secretName: argocd-agent-jwt
+        insecureGenerate: false
+      resourceProxy:
+        secretName: argocd-agent-resource-proxy-tls
+        caSecretName: argocd-agent-ca
+      server:
+        route:
+          enabled: true

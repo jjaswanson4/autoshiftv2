@@ -24,3 +24,14 @@ status:
   conditions:
     - type: Ready
       status: 'True'
+---
+# gitops-agent-principal — JWT signing key issued by cert-manager
+apiVersion: v1
+kind: Secret
+metadata:
+  name: argocd-agent-jwt-key
+  namespace: argocd-agent-principal
+type: kubernetes.io/tls
+data:
+  tls.crt: dGVzdC1jZXJ0
+  tls.key: dGVzdC1rZXk=

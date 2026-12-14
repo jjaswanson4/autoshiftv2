@@ -1,0 +1,25 @@
+apiVersion: cluster.open-cluster-management.io/v1beta1
+kind: Placement
+metadata:
+  name: placement-policy-gitops-agent-principal
+  namespace: ${POLICY_NAMESPACE}
+spec:
+  # Hub only: the principal is the hub end of the Argo CD agent architecture. Spokes enrolled by the
+  # cluster-install chart (clusterInstall.argocd.argocdAgent) connect to it over mTLS.
+  predicates:
+    - requiredClusterSelector:
+        labelSelector:
+          matchExpressions:
+            - key: 'autoshift.io/cluster-type'
+              operator: In
+              values:
+                - 'hub'
+            - key: 'autoshift.io/gitops-agent-principal'
+              operator: In
+              values:
+                - 'true'
+  tolerations:
+    - key: cluster.open-cluster-management.io/unreachable
+      operator: Exists
+    - key: cluster.open-cluster-management.io/unavailable
+      operator: Exists

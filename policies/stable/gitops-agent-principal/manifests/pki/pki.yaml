@@ -1,0 +1,112 @@
+apiVersion: v1
+kind: Namespace
+metadata:
+  name: argocd-agent-principal
+---
+apiVersion: cert-manager.io/v1
+kind: Issuer
+metadata:
+  name: argocd-agent-selfsigned
+  namespace: argocd-agent-principal
+spec:
+  selfSigned: {}
+---
+# Root CA for the agent architecture. Its key stays on the hub; agents only get tls.crt.
+apiVersion: cert-manager.io/v1
+kind: Certificate
+metadata:
+  name: argocd-agent-ca
+  namespace: argocd-agent-principal
+spec:
+  isCA: true
+  commonName: argocd-agent-ca
+  secretName: argocd-agent-ca
+  duration: 87600h
+  renewBefore: 720h
+  privateKey:
+    algorithm: RSA
+    size: 4096
+  issuerRef:
+    kind: Issuer
+    name: argocd-agent-selfsigned
+---
+apiVersion: cert-manager.io/v1
+kind: Issuer
+metadata:
+  name: argocd-agent-ca
+  namespace: argocd-agent-principal
+spec:
+  ca:
+    secretName: argocd-agent-ca
+---
+# gRPC server certificate, presented through a passthrough Route. The wildcard covers the Route host
+# under the hub's ingress domain whatever the operator names it.
+apiVersion: cert-manager.io/v1
+kind: Certificate
+metadata:
+  name: argocd-agent-principal-tls
+  namespace: argocd-agent-principal
+spec:
+  secretName: argocd-agent-principal-tls
+  commonName: argocd-agent-principal
+  duration: 8760h
+  renewBefore: 720h
+  dnsNames:
+    - '*.{{ (lookup "config.openshift.io/v1" "Ingress" "" "cluster").spec.domain }}'
+    - argocd-agent-principal
+    - argocd-agent-principal.argocd-agent-principal.svc
+    - argocd-agent-principal.argocd-agent-principal.svc.cluster.local
+  usages:
+    - server auth
+    - digital signature
+    - key encipherment
+  privateKey:
+    algorithm: RSA
+    size: 4096
+  issuerRef:
+    kind: Issuer
+    name: argocd-agent-ca
+---
+apiVersion: cert-manager.io/v1
+kind: Certificate
+metadata:
+  name: argocd-agent-resource-proxy-tls
+  namespace: argocd-agent-principal
+spec:
+  secretName: argocd-agent-resource-proxy-tls
+  commonName: argocd-agent-principal-resource-proxy
+  duration: 8760h
+  renewBefore: 720h
+  dnsNames:
+    - argocd-agent-principal-resource-proxy
+    - argocd-agent-principal-resource-proxy.argocd-agent-principal.svc
+    - argocd-agent-principal-resource-proxy.argocd-agent-principal.svc.cluster.local
+  usages:
+    - server auth
+    - digital signature
+    - key encipherment
+  privateKey:
+    algorithm: RSA
+    size: 4096
+  issuerRef:
+    kind: Issuer
+    name: argocd-agent-ca
+---
+# Only the private key is used: copied into argocd-agent-jwt/jwt.key by the principal policy.
+apiVersion: cert-manager.io/v1
+kind: Certificate
+metadata:
+  name: argocd-agent-jwt-key
+  namespace: argocd-agent-principal
+spec:
+  secretName: argocd-agent-jwt-key
+  commonName: argocd-agent-jwt
+  duration: 87600h
+  privateKey:
+    algorithm: RSA
+    size: 4096
+    encoding: PKCS8
+    rotationPolicy: Never
+  issuerRef:
+    kind: Issuer
+    name: argocd-agent-ca

@@ -586,6 +586,7 @@ hubClusterSets:
       # Cluster provisioning (hive-based cluster install flow)
       cluster-install: 'false'                     # hub only — enables the cluster-install policy set
       acm-enable-provisioning: 'false'            # hub only
+      gitops-agent-principal: 'false'             # hub only — Argo CD agent principal (argocd-agent-principal ns) for clusterInstall.argocd.argocdAgent
       acm-provisioning-storage-class: ''             # StorageClass name
       acm-provisioning-database-size: 10Gi           # Min 10GiB recommended
       acm-provisioning-filesystem-storage-size: 100Gi # Min 100GiB recommended
