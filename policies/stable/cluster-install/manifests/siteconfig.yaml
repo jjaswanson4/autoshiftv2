@@ -7,7 +7,8 @@ object-templates-raw: |
     {{- $config := ($cm.data.config | fromYaml) }}
     {{- $ci := (index $config "clusterInstall" | default dict) }}
     {{- $platform := (index $ci "platform" | default "baremetal") }}
-    {{- if and (eq (index $ci "createCluster" | default "") "true") (eq $platform "baremetal") (or (empty $mc) (eq $mcOwningNs $cm.metadata.namespace)) }}
+    {{- $method := (index $ci "method" | default "siteconfig") }}
+    {{- if and (eq (index $ci "createCluster" | default "") "true") (eq $platform "baremetal") (ne $method "argocd") (or (empty $mc) (eq $mcOwningNs $cm.metadata.namespace)) }}
       {{- $networking := (index $config "networking") }}
       {{- $hosts := (index $config "hosts") }}
       {{- $openshiftVersion := (index $ci "openshiftVersion") }}
