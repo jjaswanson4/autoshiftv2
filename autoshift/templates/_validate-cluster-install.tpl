@@ -282,7 +282,7 @@ Prints one error per line.
 {{- define "autoshift.validate-cluster-install" -}}
 
 {{/* ===== Valid key lists — add new fields here ===== */}}
-{{- $validCiKeys := list "createCluster" "platform" "baseDomain" "openshiftVersion" "cpuArch" "clusterImageSet" "openshiftChannel" "controlPlaneAgents" "workerAgents" "apiVip" "ingressVip" "mastersSchedulable" "cpuPartitioning" "fips" "installAttemptsLimit" "pullSecretRef" "bmcCredentialRef" "bmcEndpoint" "secretSourceNamespace" "sshPublicKey" "sshPublicKeyRef" "ntpSources" "klusterletAddons" "method" "argocd" }}
+{{- $validCiKeys := list "createCluster" "platform" "baseDomain" "openshiftVersion" "cpuArch" "clusterImageSet" "openshiftChannel" "controlPlaneAgents" "workerAgents" "apiVip" "ingressVip" "mastersSchedulable" "cpuPartitioning" "fips" "installAttemptsLimit" "pullSecretRef" "bmcCredentialRef" "bmcEndpoint" "secretSourceNamespace" "sshPublicKey" "sshPublicKeyRef" "ntpSources" "klusterletAddons" "method" "argocd" "fencing" }}
 {{- $validHostKeys := list "role" "bmcIP" "bmcPrefix" "bmcEndpoint" "bmcCredentialRef" "bootMACAddress" "primaryMac" "rootDeviceHints" "interfaces" "networking" "bootMode" }}
 {{- $validNetworkingKeys := list "clusterNetwork" "machineNetwork" "serviceNetwork" "interfaces" "routes" "dns" "ovsBridges" "ovnMappings" "nodeSelector" }}
 {{- $validInterfaceKeys := list "type" "name" "state" "mode" "mtu" "mac" "miimon" "options" "ports" "ipv4" "ipv6" "id" "base" }}
@@ -635,6 +635,36 @@ Prints one error per line.
       {{- if and (eq $cpCount 1) (gt $hostCount 1) }}
         {{- $errors = append $errors (printf "%s: SNO (controlPlaneAgents: 1) must have exactly 1 host, got %d" $path $hostCount) }}
       {{- end }}
+      {{/* Two-node topologies (docs/proposals/two-node-topologies.md) */}}
+      {{- $arbiterHosts := 0 }}
+      {{- $masterHosts := 0 }}
+      {{- $workerHosts := 0 }}
+      {{- range $_, $h := $hosts }}
+        {{- $r := ($h.role | default "master" | toString) }}
+        {{- if eq $r "arbiter" }}{{ $arbiterHosts = add1 $arbiterHosts }}{{ else if eq $r "worker" }}{{ $workerHosts = add1 $workerHosts }}{{ else }}{{ $masterHosts = add1 $masterHosts }}{{ end }}
+      {{- end }}
+      {{- $ocpVer := (toString ($ci.openshiftVersion | default "")) }}
+      {{- if gt $arbiterHosts 0 }}
+        {{- if ne $cpCount 2 }}
+          {{- $errors = append $errors (printf "%s: arbiter hosts (two-node arbiter) need controlPlaneAgents: 2 (got: %d); other layouts are not supported" $path $cpCount) }}
+        {{- end }}
+        {{- if and $ocpVer (not (semverCompare ">=4.19.0-0" $ocpVer)) }}
+          {{- $errors = append $errors (printf "%s: two-node arbiter needs openshiftVersion 4.19 or later (got: %s)" $path $ocpVer) }}
+        {{- end }}
+      {{- end }}
+      {{- if eq (toString ($ci.fencing | default false)) "true" }}
+        {{- if or (ne $cpCount 2) (ne $masterHosts 2) (gt $arbiterHosts 0) (gt $workerHosts 0) }}
+          {{- $errors = append $errors (printf "%s: clusterInstall.fencing (two-node fencing) needs controlPlaneAgents: 2 and exactly 2 master hosts, with no arbiter or worker hosts" $path) }}
+        {{- end }}
+        {{- if and $ocpVer (not (semverCompare ">=4.20.0-0" $ocpVer)) }}
+          {{- $errors = append $errors (printf "%s: two-node fencing needs openshiftVersion 4.20 or later (got: %s; 4.20-4.21 install as TechPreviewNoUpgrade)" $path $ocpVer) }}
+        {{- end }}
+        {{- range $hn, $h := $hosts }}
+          {{- if not (contains "redfish" (toString ($h.bmcPrefix | default ""))) }}
+            {{- $errors = append $errors (printf "%s host %s: two-node fencing needs a Redfish BMC (bmcPrefix containing redfish; IPMI is not supported)" $path $hn) }}
+          {{- end }}
+        {{- end }}
+      {{- end }}
     {{- end }}
 
     {{/* Valid modes */}}
@@ -782,10 +812,10 @@ Prints one error per line.
       {{- end }}
 
       {{/* Validate role */}}
-      {{- $validRoles := list "master" "worker" }}
+      {{- $validRoles := list "master" "worker" "arbiter" }}
       {{- $role := ($host.role | default "master" | toString) }}
       {{- if not (has $role $validRoles) }}
-        {{- $errors = append $errors (printf "%s host %s: role must be 'master' or 'worker' (got: %s)" $path $hostname $role) }}
+        {{- $errors = append $errors (printf "%s host %s: role must be 'master', 'worker' or 'arbiter' (got: %s)" $path $hostname $role) }}
       {{- end }}
 
       {{/* Validate rootDeviceHints keys */}}

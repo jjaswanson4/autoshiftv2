@@ -74,3 +74,44 @@ func TestAutoshiftChart_ClusterInstallArgocdRejects(t *testing.T) {
 		})
 	}
 }
+
+// TestAutoshiftChart_TwoNodeRejects layers invalid two-node overrides on the TNF example.
+func TestAutoshiftChart_TwoNodeRejects(t *testing.T) {
+	root := repoRoot(t)
+	chartDir := filepath.Join(root, "autoshift")
+	base := []string{
+		filepath.Join(root, "autoshift", "values", "global.yaml"),
+		filepath.Join(root, "autoshift", "values", "clustersets", "hub.yaml"),
+		filepath.Join(root, "autoshift", "values", "clusters", "_example-cluster-install-tnf.yaml"),
+	}
+	if _, err := HelmTemplate(chartDir, base...); err != nil {
+		t.Fatalf("TNF example must render clean: %v", err)
+	}
+	const pre = "clusters:\n  my-tnf-cluster:\n    config:\n"
+	arbiter := "        arb-0:\n          role: arbiter\n          bmcIP: '192.168.1.32'\n          bmcPrefix: redfish-virtualmedia+https\n          bootMACAddress: 'aa:bb:cc:dd:ee:22'\n          rootDeviceHints: { deviceName: /dev/sda }\n          interfaces: [{ name: eno1, macAddress: 'aa:bb:cc:dd:ee:22' }]\n"
+	cases := []struct{ name, override, want string }{
+		{"fencing with arbiter", "      hosts:\n" + arbiter, "clusterInstall.fencing (two-node fencing) needs controlPlaneAgents: 2 and exactly 2 master hosts"},
+		{"fencing on 4.19", "      clusterInstall:\n        openshiftVersion: '4.19.10'\n", "two-node fencing needs openshiftVersion 4.20 or later"},
+		{"fencing with ipmi", "      hosts:\n        cp-1:\n          bmcPrefix: ipmi\n", "two-node fencing needs a Redfish BMC"},
+		{"arbiter with 3 control plane", "      hosts:\n" + arbiter + "      clusterInstall:\n        fencing: false\n        controlPlaneAgents: 3\n", "arbiter hosts (two-node arbiter) need controlPlaneAgents: 2"},
+		{"arbiter on 4.18", "      hosts:\n" + arbiter + "      clusterInstall:\n        fencing: false\n        openshiftVersion: '4.18.20'\n", "two-node arbiter needs openshiftVersion 4.19 or later"},
+		{"bad role", "      hosts:\n        cp-1:\n          role: witness\n", "role must be 'master', 'worker' or 'arbiter'"},
+	}
+	dir := t.TempDir()
+	for _, tc := range cases {
+		tc := tc
+		f := filepath.Join(dir, strings.ReplaceAll(tc.name, " ", "-")+".yaml")
+		if err := os.WriteFile(f, []byte(pre+tc.override), 0o600); err != nil {
+			t.Fatal(err)
+		}
+		t.Run(tc.name, func(t *testing.T) {
+			_, err := HelmTemplate(chartDir, append(append([]string{}, base...), f)...)
+			if err == nil {
+				t.Fatalf("expected render to fail with %q", tc.want)
+			}
+			if !strings.Contains(err.Error(), tc.want) {
+				t.Errorf("expected error containing %q, got:\n%v", tc.want, err)
+			}
+		})
+	}
+}

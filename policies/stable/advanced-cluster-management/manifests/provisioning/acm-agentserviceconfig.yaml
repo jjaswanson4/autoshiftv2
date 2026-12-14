@@ -49,12 +49,31 @@ object-templates-raw: |
         ca-bundle.crt: |
           {{hub $mirrorCa | autoindent hub}}
   {{hub- end hub}}
+  {{hub- $tnf := eq (index .ManagedClusterLabels "autoshift.io/acm-provisioning-tnf" | default "false") "true" hub}}
+  {{hub- if $tnf hub}}
+  # Two-Node Fencing: assisted-service ships TNF_CLUSTERS_SUPPORT=false and only an unsupported
+  # env override turns it on (docs/proposals/two-node-topologies.md). Removing the label stops
+  # managing these but does not remove the annotation; delete it by hand to turn TNF off again.
+  - complianceType: musthave
+    objectDefinition:
+      apiVersion: v1
+      kind: ConfigMap
+      metadata:
+        name: autoshift-assisted-service-overrides
+        namespace: multicluster-engine
+      data:
+        TNF_CLUSTERS_SUPPORT: "true"
+  {{hub- end hub}}
   - complianceType: musthave
     objectDefinition:
       apiVersion: agent-install.openshift.io/v1beta1
       kind: AgentServiceConfig
       metadata:
         name: agent
+        {{hub- if $tnf hub}}
+        annotations:
+          unsupported.agent-install.openshift.io/assisted-service-configmap: autoshift-assisted-service-overrides
+        {{hub- end hub}}
       spec:
         {{hub- if (gt (len $mirrors) 0) hub}}
         mirrorRegistryRef:

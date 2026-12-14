@@ -52,7 +52,7 @@ metadata:
       {{- toPrettyJson $overrides | nindent 6 }}
 {{- end }}
 spec:
-{{- $totalAgents := add $aci.provisionRequirements.controlPlaneAgents $aci.provisionRequirements.workerAgents }}
+{{- $totalAgents := add $aci.provisionRequirements.controlPlaneAgents $aci.provisionRequirements.workerAgents ($aci.provisionRequirements.arbiterAgents | default 0) }}
 {{- if gt $totalAgents 1 }}
 {{- if $aci.platformType }}
   platformType: {{ $aci.platformType }}
@@ -101,4 +101,7 @@ spec:
   provisionRequirements:
     controlPlaneAgents: {{ $aci.provisionRequirements.controlPlaneAgents }}
     workerAgents: {{ $aci.provisionRequirements.workerAgents }}
+{{- if $aci.provisionRequirements.arbiterAgents }}
+    arbiterAgents: {{ $aci.provisionRequirements.arbiterAgents }}
+{{- end }}
   sshPublicKey: {{ .Values.sshPublicKey | quote }}

@@ -298,6 +298,10 @@ func TestPipeline_EndToEnd(t *testing.T) {
 		"a bond in networking.interfaces must set options (extra link-aggregation options)")
 	assertContains("stable/cluster-install", "xmit_hash_policy",
 		"the baremetal cluster-install example bond must set options (rendered into the ClusterInstance nmState)")
+	assertContains("stable/cluster-install", "HighlyAvailableArbiter",
+		"the TNA cluster-install example (role: arbiter) must set the ClusterInstance clusterType")
+	assertContains("stable/cluster-install", "arbiterAgents: 1",
+		"the TNA cluster-install example must set provisionRequirements.arbiterAgents")
 	assertContains("stable/nmstate", "type: vlan",
 		"networking.interfaces must include a vlan interface")
 	assertContains("stable/nmstate", "type: ovs-bridge",

@@ -187,7 +187,11 @@ Error: {{ join "; " $errors | quote }}
 {{- $baseDomain := $ci.baseDomain }}
 {{- $cp := $ci.controlPlaneAgents | default 3 | int }}
 {{- $workers := $ci.workerAgents | default 0 | int }}
-{{- if eq $workers 0 }}{{ $workers = sub (len $hosts) $cp | int }}{{ end }}
+{{- $arbiters := 0 }}
+{{- range $_, $h := $hosts }}
+{{- if eq ($h.role | default "master") "arbiter" }}{{ $arbiters = add1 $arbiters }}{{ end }}
+{{- end }}
+{{- if eq $workers 0 }}{{ $workers = sub (sub (len $hosts) $cp) $arbiters | int }}{{ end }}
 {{- $imageSet := $ci.clusterImageSet | default (printf "openshift-image-set-%s" (toString $ci.openshiftVersion)) }}
 {{- $bmcEndpoint := $ci.bmcEndpoint | default "/redfish/v1/Systems/1" }}
 {{- $prefix := $a.labelPrefix | default "autoshift.io/" }}
@@ -242,7 +246,11 @@ Error: {{ join "; " $errors | quote }}
 {{- if $ac.proxy }}
 {{- $_ := set $ico "proxy" $ac.proxy }}
 {{- end }}
-{{- $aci := dict "imageSetRef" $imageSet "networking" $acinet "provisionRequirements" (dict "controlPlaneAgents" $cp "workerAgents" $workers) "installConfigOverrides" $ico }}
+{{- $prov := dict "controlPlaneAgents" $cp "workerAgents" $workers }}
+{{- if gt $arbiters 0 }}
+{{- $_ := set $prov "arbiterAgents" $arbiters }}
+{{- end }}
+{{- $aci := dict "imageSetRef" $imageSet "networking" $acinet "provisionRequirements" $prov "installConfigOverrides" $ico }}
 {{- if gt (add $cp $workers | int) 1 }}
 {{- $_ := set $aci "platformType" "BareMetal" }}
 {{- $_ := set $aci "apiVIP" $ci.apiVip }}
@@ -325,6 +333,7 @@ Error: {{ join "; " $errors | quote }}
   "baseDomain" $baseDomain
   "sshPublicKey" $ci.sshPublicKey
   "deployMethod" "argocd"
+  "fencing" (eq (printf "%v" ($ci.fencing | default false)) "true" | toString)
   "createSecrets" "false"
   "waitForSecrets" "true"
   "rejectSiteConfigClusterInstance" "true"
