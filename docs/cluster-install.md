@@ -895,6 +895,20 @@ Secrets are never taken from values files.
   host records are gone (delete the namespace and wait). `resetBMCs` with `cleanIronicNodes`
   handles stale Ironic nodes and virtual media.
 
+### Migrating from flat chart values
+
+Standalone builds of the chart used flat values (`clusterName`, `nodes`, `pullSecret`, ...). Those
+are deprecated. Convert them with:
+
+```bash
+tools/cluster-install/convert-flat-values.py old-values.yaml -o autoshift/values/clusters/my-cluster.yaml
+```
+
+The converter never copies the pull secret or BMC passwords. It writes `pullSecretRef` /
+`bmcCredentialRef` names and prints the Secrets to create. The host keys come from the node
+hostnames, so BMH names can change (for example `node0` becomes `snuc0`). Review the output, then
+render it with `helm template autoshift/ ...` to run validation.
+
 ### argocd-agent principal (hub)
 
 Set `gitops-agent-principal: 'true'` on the hub clusterset. Requires cert-manager and GitOps
