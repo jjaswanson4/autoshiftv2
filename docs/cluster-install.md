@@ -754,8 +754,8 @@ SNO clusters automatically get `userManagedNetworking: true` and do not require 
 The policy dependency chain prevents partial deployments:
 
 ```
-                                                 /--> siteconfig (baremetal)
-prereqs (Compliant) --> secrets (Compliant) --<
+                                                 /--> siteconfig (baremetal, method: siteconfig)
+prereqs (Compliant) --> secrets (Compliant) --<---> argocd Application (method: argocd, see below)
                                                  \--> cluster-install-aws (aws)
 ```
 
@@ -815,6 +815,97 @@ oc describe configurationpolicy policy-cluster-install-siteconfig -n local-clust
 The BMC is unreachable. Verify BMC IP, credentials, and network connectivity from the hub cluster.
 
 ---
+
+## Method: argocd (edge clusters)
+
+`clusterInstall.method: argocd` uses the same `networking` / `hosts` / `disconnected` /
+`clusterInstall` schema. Instead of a SiteConfig `ClusterInstance`, the cluster is installed by
+the `components/cluster-install` Helm chart, run as one ArgoCD Application per cluster
+(`<release>-install-<cluster>` in the GitOps namespace). SiteConfig remains the default; use the
+argocd method when you need what SiteConfig doesn't do:
+
+- **BMC lifecycle**: reset BMCs, eject stale virtual media, and delete stale Ironic nodes before
+  install; push the hub CA into the BMC trust stores; set boot-from-disk afterwards
+- **Pull-mode registration**: the spoke registers itself, so the hub never needs to reach the spoke
+- **argocd-agent enrollment** against a hub principal (see `gitops-agent-principal` below)
+- **Ordered, observable steps**: each step is an ArgoCD sync wave, visible in the Application
+
+See `autoshift/values/clusters/_example-cluster-install-edge.yaml` for every option.
+
+### What owns what
+
+| Concern | Owner |
+|---------|-------|
+| Namespace, KlusterletAddonConfig, ClusterImageSet | `policy-cluster-install-prereqs` (same as SiteConfig) |
+| Pull secret / BMC Secrets, `secrets.source: policy` | `policy-cluster-install-secrets` copies from `secretSourceNamespace` |
+| Pull secret / BMC Secrets, `secrets.source: eso` | the chart's ExternalSecrets (the policy copy is skipped) |
+| ClusterDeployment, AgentClusterInstall, InfraEnv, BMH, NMStateConfig, ManagedCluster | the chart |
+| `ClusterInstance` | none: `policy-cluster-install-siteconfig` skips argocd clusters |
+| Day-2 (nmstate, disconnected mirrors, ...) | the usual policies, which read the same rendered config |
+
+The ManagedCluster is created with the cluster's `autoshift.io/*` labels plus the owning
+labels, so policies bind as soon as the cluster imports. `cluster-labels` then takes over the
+labels as usual.
+
+### Sync waves
+
+| Wave | Resources |
+|------|-----------|
+| PreSync −10 | ExternalSecrets (`secrets.source: eso` only) |
+| PreSync −8 | `<cluster>-preflight` Job. Fails if a SiteConfig `ClusterInstance` with the same name exists, then waits (default 30 min) for the pull and BMC Secrets |
+| PreSync | `<cluster>-reset-bmcs` Job (`resetBMCs`). It is skipped once the AgentClusterInstall exists, so later syncs never reset BMCs on an installed cluster |
+| −5 … −1 | Namespace, pull secret ref, BMC secret refs, manifests / mirror ConfigMaps, ClusterCurator, node-configs |
+| 0 | ClusterDeployment, AgentClusterInstall, InfraEnv, BareMetalHosts, NMStateConfig, ManagedCluster |
+| 1 | configure-bmcs (`deployCertsToBMCs`) |
+| 2 | patch BMH image URL |
+| 3 | auto-approve agents (`autoApproveHosts`) once every host has registered; pins the install disk from `rootDeviceHints` |
+| 4 | configure BMC boot-from-disk |
+| 5 | update manifests; argocd-agent registration (`argocdAgent`) |
+
+The Application syncs automatically (`selfHeal: true`, `prune: false`) and retries with backoff.
+Status fields that the Jobs and controllers patch are in `ignoreDifferences`.
+
+### Rollout order
+
+Upgrade AutoShift, which updates the policies, **before** switching an existing cluster to
+`method: argocd`. If the rendered config reaches the hub while the old siteconfig policy is
+still active, that policy can create a `ClusterInstance` for the cluster. The chart's preflight
+Job rejects this case and the Application stays in a failed sync. Delete the `ClusterInstance`
+(and its generated resources), then let the Application retry.
+
+### Secrets
+
+- `secrets.source: policy` (default): create `pullSecretRef` and `bmcCredentialRef` in
+  `secretSourceNamespace`, exactly as for SiteConfig.
+- `secrets.source: eso`: set `argocd.secrets.eso.secretStoreRef` and the remote keys. The
+  ExternalSecrets use `creationPolicy: Orphan`, so the Secrets survive Application deletion.
+  `pullSecretRef` is not required.
+
+Secrets are never taken from values files.
+
+### Teardown
+
+- **Default** (`allowCascadeDelete: false`, `baremetalHostResourcePolicy: keep`): deleting the
+  cluster from values deletes the Application only. The installed resources stay in place.
+  Remove them deliberately: delete the ManagedCluster, then the cluster namespace (BMHs
+  deprovision and power off).
+- **`allowCascadeDelete: true`**: adds the ArgoCD resources finalizer. Deleting the
+  Application deletes the BMHs, ClusterDeployment and the other chart resources.
+- **Before reinstalling** the same hosts, make sure the old Agents and the assisted-service
+  host records are gone (delete the namespace and wait). `resetBMCs` with `cleanIronicNodes`
+  handles stale Ironic nodes and virtual media.
+
+### argocd-agent principal (hub)
+
+Set `gitops-agent-principal: 'true'` on the hub clusterset. Requires cert-manager and GitOps
+1.21+. `policy-gitops-agent-principal` then:
+
+1. Creates namespace `argocd-agent-principal`, a self-signed CA, and principal / resource-proxy
+   TLS and JWT key Certificates (cert-manager)
+2. Deploys an `ArgoCD` instance with `argoCDAgent.principal` enabled (mTLS auth, CN = agent
+   name) and a Route for the principal server
+
+Point clusters at it with `argocd.argocdAgent.principalServer`.
 
 ## AWS Cluster Provisioning
 

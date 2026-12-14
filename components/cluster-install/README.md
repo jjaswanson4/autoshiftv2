@@ -2,6 +2,27 @@
 
 This Helm chart deploys an OpenShift cluster using the AgentClusterInstall method with baremetal hosts.
 
+## AutoShift mode (recommended)
+
+In AutoShift this chart is not installed by hand. Set `clusterInstall.method: argocd` on a
+cluster in the AutoShift values. AutoShift then renders one ArgoCD Application per cluster that
+runs this chart with a single `autoshift:` value block: `{clusterName, config, labels,
+labelPrefix, clusterSetSuffix, owningNamespace}`. `templates/_autoshift.tpl` translates
+AutoShift's `networking` / `hosts` / `disconnected` / `clusterInstall` schema into the chart's
+internal values. See `docs/cluster-install.md` ("Method: argocd") and
+`autoshift/values/clusters/_example-cluster-install-edge.yaml`.
+
+AutoShift mode also adds:
+
+- a preflight hook that rejects a conflicting SiteConfig ClusterInstance and waits for Secrets
+- optional ExternalSecrets for the pull and BMC secrets
+- a guard so `reset-bmcs` never runs once the AgentClusterInstall exists
+
+> **Deprecated:** the flat values described below (`clusterName`, `nodes`, `pullSecret`, ...)
+> still work for standalone installs but are deprecated in favour of AutoShift mode. Do not put
+> pull secrets or BMC passwords in values files; use `createSecrets: "false"` with pre-created
+> Secrets or `externalSecrets`.
+
 ## Overview
 
 This chart automates the deployment of:

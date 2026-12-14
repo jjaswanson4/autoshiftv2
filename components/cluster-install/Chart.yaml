@@ -1,5 +1,5 @@
 apiVersion: v2
-name: cluster
+name: cluster-installer
 description: A Helm chart for deploying OpenShift clusters using AgentClusterInstall
 type: application
 version: 0.1.0

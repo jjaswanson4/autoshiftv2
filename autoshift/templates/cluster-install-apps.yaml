@@ -36,7 +36,8 @@ spec:
     namespace: {{ $name }}
   source:
 {{- if $.Values.autoshiftOciRegistry }}
-    repoURL: {{ $.Values.autoshiftOciRepo }}/cluster-install
+{{- /* components/cluster-install is published as "cluster-installer": policies/cluster-install is the policy */}}
+    repoURL: {{ $.Values.autoshiftOciRepo }}/cluster-installer
     path: .
     targetRevision: {{ required "autoshiftOciVersion is required in OCI mode" $.Values.autoshiftOciVersion }}
 {{- else }}

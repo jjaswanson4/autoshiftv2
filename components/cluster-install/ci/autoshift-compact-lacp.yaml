@@ -1,0 +1,102 @@
+# AutoShift-mode render fixture: 3-node compact cluster on LACP bonds (port of the compact-acp lab build).
+# Rendered in CI with `helm template` and compared to the flat-values build of the same hardware.
+autoshift:
+  clusterName: compact-acp
+  owningNamespace: policies-autoshift
+  labels:
+    metallb: 'true'
+  config:
+    clusterSet: ha-acps
+    networking:
+      clusterNetwork: { cidr: 10.128.0.0/14, hostPrefix: 23 }
+      machineNetwork: { cidr: 192.168.107.0/24 }
+      serviceNetwork: [172.30.0.0/16]
+      interfaces:
+        enp4s0: { type: ethernet, name: enp4s0, mtu: 1500 }
+        enp5s0: { type: ethernet, name: enp5s0, mtu: 1500 }
+        bond: { type: bond, name: bond0, mode: 802.3ad, miimon: '100', options: { xmit_hash_policy: layer2+3 }, ports: [enp4s0, enp5s0], mtu: 1500, ipv4: static }
+      routes:
+        default: { destination: 0.0.0.0/0, gateway: 192.168.107.1, interface: bond0 }
+      dns:
+        servers: [192.168.107.1]
+    hosts:
+      snuc0:
+        role: master
+        bmcIP: 192.168.101.20
+        bmcPrefix: redfish-virtualmedia+https
+        bmcEndpoint: /redfish/v1/Systems/system
+        bootMACAddress: '00:00:01:08:03:a0'
+        rootDeviceHints: { wwn: eui.002538b241403135 }
+        interfaces:
+          - { name: enp4s0, macAddress: '00:00:01:08:03:a0' }
+          - { name: enp5s0, macAddress: '00:00:01:08:03:a1' }
+        networking:
+          interfaces:
+            bond:
+              ipv4:
+                addresses: [{ ip: 192.168.107.3, prefixLength: 24 }]
+      snuc1:
+        role: master
+        bmcIP: 192.168.101.21
+        bmcPrefix: redfish-virtualmedia+https
+        bmcEndpoint: /redfish/v1/Systems/system
+        bootMACAddress: '00:00:01:08:03:a8'
+        rootDeviceHints: { wwn: eui.002538b241402207 }
+        interfaces:
+          - { name: enp4s0, macAddress: '00:00:01:08:03:a8' }
+          - { name: enp5s0, macAddress: '00:00:01:08:03:a9' }
+        networking:
+          interfaces:
+            bond:
+              ipv4:
+                addresses: [{ ip: 192.168.107.4, prefixLength: 24 }]
+      snuc2:
+        role: master
+        bmcIP: 192.168.101.22
+        bmcPrefix: redfish-virtualmedia+https
+        bmcEndpoint: /redfish/v1/Systems/system
+        bootMACAddress: '00:00:01:08:01:a0'
+        rootDeviceHints: { wwn: eui.00000000000000000026b76872119115 }
+        interfaces:
+          - { name: enp4s0, macAddress: '00:00:01:08:01:a0' }
+          - { name: enp5s0, macAddress: '00:00:01:08:01:a1' }
+        networking:
+          interfaces:
+            bond:
+              ipv4:
+                addresses: [{ ip: 192.168.107.5, prefixLength: 24 }]
+    clusterInstall:
+      createCluster: 'true'
+      method: argocd
+      baseDomain: basementinnovation.center
+      openshiftVersion: '4.22.6'
+      controlPlaneAgents: 3
+      apiVip: 192.168.107.10
+      ingressVip: 192.168.107.11
+      mastersSchedulable: true
+      sshPublicKey: 'ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIN/FlEcmEc9cUA1KMOKGEy8ihl9thcQz5UhQr8j/pstN test'
+      ntpSources: [time.cloudflare.com]
+      argocd:
+        registrationMode: pull
+        resetBMCs: true
+        rebootBMCs: true
+        cleanIronicNodes: true
+        deployCertsToBMCs: true
+        autoApproveHosts: true
+        baremetalHostResourcePolicy: delete
+        kernelArguments:
+          - { operation: append, value: 'console=ttyS0,115200n8' }
+        capabilities:
+          baselineCapabilitySet: None
+          additionalEnabledCapabilities: [baremetal, Console, Storage, Ingress, NodeTuning, OperatorLifecycleManager, marketplace, CSISnapshot]
+        clusterManifests:
+          99-master-kargs.yaml: |
+            apiVersion: machineconfiguration.openshift.io/v1
+            kind: MachineConfig
+            metadata:
+              labels:
+                machineconfiguration.openshift.io/role: "master"
+              name: 99-master-kargs
+            spec:
+              kernelArguments:
+                - console=ttyS0,115200n8
