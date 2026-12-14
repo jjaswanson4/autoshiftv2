@@ -24,7 +24,7 @@ spec:
     principal:
       enabled: true
       # Agents authenticate with a client certificate signed by argocd-agent-ca; CN is the agent name.
-      auth: 'mtls:CN=([^,]+)'
+      auth: 'mtls:subject:CN=([^,]+)'
       namespace:
         allowedNamespaces:
           - '*'
