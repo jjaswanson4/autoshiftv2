@@ -849,18 +849,17 @@ labels as usual.
 
 ### Sync waves
 
-| Wave | Resources |
+| Phase / wave | Resources |
 |------|-----------|
 | PreSync −10 | ExternalSecrets (`secrets.source: eso` only) |
 | PreSync −8 | `<cluster>-preflight` Job. Fails if a SiteConfig `ClusterInstance` with the same name exists, then waits (default 30 min) for the pull and BMC Secrets |
-| PreSync | `<cluster>-reset-bmcs` Job (`resetBMCs`). It is skipped once the AgentClusterInstall exists, so later syncs never reset BMCs on an installed cluster |
-| −5 … −1 | Namespace, pull secret ref, BMC secret refs, manifests / mirror ConfigMaps, ClusterCurator, node-configs |
-| 0 | ClusterDeployment, AgentClusterInstall, InfraEnv, BareMetalHosts, NMStateConfig, ManagedCluster |
-| 1 | configure-bmcs (`deployCertsToBMCs`) |
-| 2 | patch BMH image URL |
-| 3 | auto-approve agents (`autoApproveHosts`) once every host has registered; pins the install disk from `rootDeviceHints` |
-| 4 | configure BMC boot-from-disk |
-| 5 | update manifests; argocd-agent registration (`argocdAgent`) |
+| PreSync 0 | `<cluster>-reset-bmcs` Job (`resetBMCs`). It is skipped once the AgentClusterInstall exists, so later syncs never reset BMCs on an installed cluster |
+| −5 … −1 | Namespace, install manifests ConfigMap, mirror registry ConfigMap, ClusterCurator, node-configs |
+| 0 | ClusterDeployment, AgentClusterInstall, InfraEnv, BareMetalHosts (created paused), NMStateConfig, ManagedCluster |
+| 1 | configure-bmcs: hub ingress CA and Ironic cert into the BMC trust stores (`deployCertsToBMCs`), then unpause the BMHs |
+| 2 | patch-bmh: set the BMH image URL from the InfraEnv ISO |
+| 4 | configure-bmc-boot: waits for every agent to register (the discovery ISO is running), then ejects virtual media and sets a continuous boot-from-disk override |
+| 5 | auto-approve agents once every host has registered (`autoApproveHosts`; pins the install disk from `rootDeviceHints`); pull mode: update-agents / update-manifests; argocd-agent registration (`argocdAgent`) |
 
 The Application syncs automatically (`selfHeal: true`, `prune: false`) and retries with backoff.
 Status fields that the Jobs and controllers patch are in `ignoreDifferences`.
