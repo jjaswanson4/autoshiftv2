@@ -34,6 +34,9 @@ rules:
   - apiGroups: ["extensions.hive.openshift.io"]
     resources: ["agentclusterinstalls"]
     verbs: ["get", "list", "patch"]
+  - apiGroups: ["cert-manager.io"]
+    resources: ["certificates"]
+    verbs: ["get"]
 ---
 apiVersion: rbac.authorization.k8s.io/v1
 kind: ClusterRoleBinding
@@ -154,6 +157,13 @@ spec:
                 server: "https://argocd-agent-principal-resource-proxy.$PRINCIPAL_NAMESPACE.svc:9090?agentName=$AGENT_NAME"
                 config: '$cluster_config'
               HUBEOF
+
+              # Hub-side agent credentials must not outlive the cluster: make the client-cert Secret and the
+              # cluster Secret owned by this chart's Certificate, so deleting the Application cleans them up.
+              cert_uid="$(oc get certificate "$AGENT_NAME-agent-client" -n "$PRINCIPAL_NAMESPACE" -o jsonpath='{.metadata.uid}')"
+              owner="{\"metadata\":{\"ownerReferences\":[{\"apiVersion\":\"cert-manager.io/v1\",\"kind\":\"Certificate\",\"name\":\"$AGENT_NAME-agent-client\",\"uid\":\"$cert_uid\"}]}}"
+              oc patch secret "cluster-$AGENT_NAME" -n "$PRINCIPAL_NAMESPACE" --type merge -p "$owner"
+              oc patch secret "$client_secret" -n "$PRINCIPAL_NAMESPACE" --type merge -p "$owner"
 
               # --- Step 5: Build spoke-side manifests ConfigMap ---
               echo "Building spoke-side manifests ConfigMap..."
