@@ -161,6 +161,7 @@ clusters:
           #   principalNamespace: argocd-agent-principal
           #   principalServer: argocd-agent-principal-argocd-agent-principal.apps.hub.example.com  # principal Route host[:port] (443 default)
           #   agentMode: managed         # managed | autonomous
+          #   issuerRef: { name: argocd-agent-ca, kind: Issuer }   # cert-manager issuer for the agent client cert
           # clusterCurator:              # AAP prehooks via ClusterCurator
           #   towerAuthSecret: aap-credentials-for-acm
           #   prehook:
