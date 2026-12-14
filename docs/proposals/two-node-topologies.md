@@ -1,6 +1,7 @@
 # Proposal: two-node topologies (TNA / TNF) in cluster-install
 
-**Status: research note, not implemented.** Findings are from upstream `main` as of 2026-12-14 (see
+**Status: implemented** on `feat/two-node-topologies` (see `docs/cluster-install.md`, "Two-node topologies",
+and `docs/test-results/cluster-install-argocd-method.md`). The research below is unchanged. Findings are from upstream `main` as of 2026-12-14 (see
 [Sources](#sources)). Not checked: which ACM/MCE release first shipped each piece.
 
 ## Summary

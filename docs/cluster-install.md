@@ -954,6 +954,36 @@ spec:
   source: { repoURL: ..., path: ..., targetRevision: ... }
 ```
 
+## Two-node topologies
+
+Background and upstream status: `docs/proposals/two-node-topologies.md`.
+
+| Topology | How to configure | SiteConfig method | ArgoCD method |
+|---|---|---|---|
+| **Two-node arbiter (TNA)**, OCP 4.19+ | `controlPlaneAgents: 2`, two `role: master` hosts, one `role: arbiter` host | Supported: the ClusterInstance gets `clusterType: HighlyAvailableArbiter` | Supported: the AgentClusterInstall gets `provisionRequirements.arbiterAgents` |
+| **Two-node fencing (TNF)**, OCP 4.22+ (4.20–4.21: TechPreviewNoUpgrade) | `controlPlaneAgents: 2`, two `role: master` hosts, `clusterInstall.fencing: true`, Redfish BMCs | Not supported by SiteConfig (see below) | Supported |
+
+TNA details:
+
+- The arbiter is an etcd member that runs no workloads, so it can be a much smaller machine.
+- Set `mastersSchedulable: true`: there are no workers.
+- Arbiter hosts are not counted in `controlPlaneAgents` or as workers.
+- Validation allows only the supported 2+1 layout.
+
+TNF details:
+
+- Pacemaker on the two control-plane nodes fences a failed peer through its BMC.
+  `clusterInstall.fencing: true` adds `bmac.agent-install.openshift.io/create-fencing-credentials-secret`
+  to each BareMetalHost. BMAC then builds the Agent's fencing credentials from the host's BMC address
+  and credentials Secret.
+- Fencing needs Redfish (`bmcPrefix` containing `redfish`). IPMI is rejected.
+- **Hub prerequisite:** set `acm-provisioning-tnf: 'true'` on the hub clusterset. assisted-service ships
+  with `TNF_CLUSTERS_SUPPORT=false`. This label turns it on through the AgentServiceConfig
+  `unsupported.agent-install.openshift.io/assisted-service-configmap` override, which Red Hat does
+  not support. Removing the label does not remove the annotation; delete it by hand to turn TNF off.
+
+Test results: `docs/test-results/cluster-install-argocd-method.md`.
+
 ## AWS Cluster Provisioning
 
 AutoShift provisions AWS clusters through Hive ClusterDeployment using the IPI (Installer-Provisioned Infrastructure) method. The cluster-install policies create all required resources from the rendered-config.

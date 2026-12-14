@@ -24,7 +24,7 @@ metadata:
 rules:
   - apiGroups: [""]
     resources: ["secrets"]
-    verbs: ["get", "list", "create", "patch", "update"]   # oc apply on re-runs
+    verbs: ["get", "list", "create", "patch", "update", "delete"]   # apply on re-runs; delete: needed to set ownerReferences
   - apiGroups: [""]
     resources: ["namespaces"]
     verbs: ["get", "create"]
