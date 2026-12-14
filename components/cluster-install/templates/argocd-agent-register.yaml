@@ -129,7 +129,7 @@ spec:
 
               # --- Step 3: Create agent namespace on hub ---
               echo "Creating agent namespace $AGENT_NAME on hub..."
-              oc create namespace "$AGENT_NAME" --dry-run=client -o yaml | oc apply -f- || true
+              oc get namespace "$AGENT_NAME" >/dev/null 2>&1 || oc create namespace "$AGENT_NAME"
 
               # --- Step 4: Create cluster secret in principal namespace ---
               echo "Creating cluster secret cluster-$AGENT_NAME in $PRINCIPAL_NAMESPACE..."
