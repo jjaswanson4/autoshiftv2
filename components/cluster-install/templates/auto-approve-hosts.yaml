@@ -1,3 +1,4 @@
+{{- include "cluster.init" . }}
 {{- if eq ($.Values.autoApproveHosts | default "false") "true" }}
 ---
 apiVersion: v1

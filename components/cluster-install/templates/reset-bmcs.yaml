@@ -1,3 +1,4 @@
+{{- include "cluster.init" . }}
 {{- if and (include "cluster.hasBMC" .) (eq ($.Values.resetBMCs | default "false" | toString) "true") }}
 {{- $argocd := eq (.Values.deployMethod | default "helm" | toString) "argocd" }}
 {{- /* Pre-install hooks run before any chart resource exists, including the cluster namespace.
@@ -18,7 +19,7 @@
 {{- $_ := set $h "username" .bmcCredentials.username }}
 {{- $_ := set $h "password" .bmcCredentials.password }}
 {{- else }}
-{{- $_ := set $h "credentialsSecret" (printf "%s-bmc" .name) }}
+{{- $_ := set $h "credentialsSecret" (.bmcSecretName | default (printf "%s-bmc" .name)) }}
 {{- $_ := set $h "credentialsNamespace" $.Values.namespace }}
 {{- end }}
 {{- $hosts = append $hosts $h }}
@@ -89,6 +90,38 @@ roleRef:
   apiGroup: rbac.authorization.k8s.io
   kind: Role
   name: {{ .Values.clusterName }}-reset-bmcs-read-bmc-secrets
+subjects:
+  - kind: ServiceAccount
+    name: {{ .Values.clusterName }}-reset-bmcs
+    namespace: {{ $hookNs }}
+{{- end }}
+{{- if and $argocd (ne (toString .Values.resetBMCsOnEverySync) "true") }}
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: Role
+metadata:
+  name: {{ .Values.clusterName }}-reset-bmcs-install-guard
+  namespace: {{ .Values.namespace }}
+  annotations:
+    {{- include "cluster.hookAnnotations" (dict "root" $ "weight" "-5") | nindent 4 }}
+rules:
+  - apiGroups: ["extensions.hive.openshift.io"]
+    resources: ["agentclusterinstalls"]
+    verbs: ["get"]
+    resourceNames:
+      - {{ .Values.clusterName | quote }}
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: RoleBinding
+metadata:
+  name: {{ .Values.clusterName }}-reset-bmcs-install-guard
+  namespace: {{ .Values.namespace }}
+  annotations:
+    {{- include "cluster.hookAnnotations" (dict "root" $ "weight" "-5") | nindent 4 }}
+roleRef:
+  apiGroup: rbac.authorization.k8s.io
+  kind: Role
+  name: {{ .Values.clusterName }}-reset-bmcs-install-guard
 subjects:
   - kind: ServiceAccount
     name: {{ .Values.clusterName }}-reset-bmcs
@@ -222,6 +255,17 @@ spec:
               value: {{ .Values.cleanIronicNodes | default "false" | toString | quote }}
             - name: REBOOT_BMCS
               value: {{ .Values.rebootBMCs | default "false" | toString | quote }}
+{{- if $argocd }}
+            # PreSync hooks run on every ArgoCD sync. Skip the reset once this cluster's
+            # AgentClusterInstall exists, so a later sync can't eject media mid-install or reset a
+            # running cluster's BMCs. resetBMCsOnEverySync: "true" restores the old behaviour.
+            - name: SKIP_IF_INSTALL_STARTED
+              value: {{ ne (toString .Values.resetBMCsOnEverySync) "true" | toString | quote }}
+            - name: CLUSTER_NAME
+              value: {{ .Values.clusterName | quote }}
+            - name: CLUSTER_NAMESPACE
+              value: {{ .Values.namespace | quote }}
+{{- end }}
           volumeMounts:
             - name: playbook
               mountPath: /playbooks

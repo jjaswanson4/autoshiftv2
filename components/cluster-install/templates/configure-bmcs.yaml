@@ -1,3 +1,4 @@
+{{- include "cluster.init" . }}
 {{- if and (include "cluster.hasBMC" .) (eq ($.Values.deployCertsToBMCs | default "false" | toString) "true") (not .Values.clusterCurator) }}
 ---
 apiVersion: v1

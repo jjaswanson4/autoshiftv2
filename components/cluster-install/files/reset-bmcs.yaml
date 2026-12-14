@@ -6,6 +6,28 @@
   vars:
     _bmc_hosts: "{{ lookup('env', 'BMC_HOSTS') | from_json }}"
   tasks:
+    # ArgoCD re-sync guard: PreSync hooks run on every sync, but a BMC reset is only safe before the
+    # install starts. SKIP_IF_INSTALL_STARTED is set by the chart in ArgoCD mode.
+    - name: Check whether this cluster's install has already started
+      kubernetes.core.k8s_info:
+        api_version: extensions.hive.openshift.io/v1beta1
+        kind: AgentClusterInstall
+        name: "{{ lookup('env', 'CLUSTER_NAME') }}"
+        namespace: "{{ lookup('env', 'CLUSTER_NAMESPACE') }}"
+      register: _existing_aci
+      when: lookup('env', 'SKIP_IF_INSTALL_STARTED') | default('false', true) | bool
+
+    - name: Report skipped BMC reset
+      ansible.builtin.debug:
+        msg: >-
+          AgentClusterInstall {{ lookup('env', 'CLUSTER_NAMESPACE') }}/{{ lookup('env', 'CLUSTER_NAME') }}
+          already exists, so the install has started. Skipping the BMC reset.
+      when: (_existing_aci.resources | default([]) | length) > 0
+
+    - name: End the play when the install has already started
+      ansible.builtin.meta: end_host
+      when: (_existing_aci.resources | default([]) | length) > 0
+
     # Hosts carrying credentialsSecret/credentialsNamespace (createSecrets: "false") get their
     # username/password from the pre-created <node>-bmc Secret instead of the environment.
     - name: Read BMC credentials from Secrets

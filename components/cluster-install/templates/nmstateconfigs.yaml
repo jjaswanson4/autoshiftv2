@@ -1,3 +1,4 @@
+{{- include "cluster.init" . }}
 {{- range $index, $node := .Values.nodes }}
 ---
 apiVersion: agent-install.openshift.io/v1beta1

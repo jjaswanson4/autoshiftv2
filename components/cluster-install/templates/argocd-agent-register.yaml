@@ -1,3 +1,4 @@
+{{- include "cluster.init" . }}
 {{- if and .Values.argocdAgent (eq (.Values.argocdAgent.enabled | default "false" | toString) "true") }}
 {{- $agentName := .Values.argocdAgent.agentName | default .Values.clusterName }}
 {{- $principalNs := .Values.argocdAgent.principalNamespace }}

@@ -1,3 +1,4 @@
+{{- include "cluster.init" . }}
 {{- range .Values.nodes }}
 {{- if .bmcAddress }}
 ---
@@ -34,7 +35,7 @@ spec:
   bootMACAddress: {{ .bootMACAddress }}
   bmc:
     address: {{ .bmcAddress }}
-    credentialsName: {{ .name }}-bmc
+    credentialsName: {{ .bmcSecretName | default (printf "%s-bmc" .name) }}
     disableCertificateVerification: {{ $.Values.baremetalHostDisableCertificateVerification | default true }}
   automatedCleaningMode: {{ $.Values.baremetalHostAutomatedCleaningMode | default "disabled" }}
   bootMode: {{ .bootMode | default $.Values.baremetalHostBootMode | default "UEFI" }}

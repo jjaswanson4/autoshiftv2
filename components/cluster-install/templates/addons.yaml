@@ -1,3 +1,4 @@
+{{- include "cluster.init" . }}
 {{- $governanceEnabled := true }}
 {{- if hasKey .Values "addons" }}
 {{- if hasKey .Values.addons "governancePolicyFramework" }}

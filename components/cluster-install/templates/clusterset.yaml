@@ -1,3 +1,4 @@
+{{- include "cluster.init" . }}
 {{- if .Values.clusterSet }}
 {{- if ne (.Values.createClusterSet | default "true" | toString) "false" }}
 ---

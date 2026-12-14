@@ -1,3 +1,4 @@
+{{- include "cluster.init" . }}
 {{- $hasManifests := and .Values.clusterManifests (gt (len .Values.clusterManifests) 0) }}
 {{- $hasMTU := .Values.agentClusterInstall.networking.clusterNetworkMTU }}
 {{- if or $hasManifests $hasMTU }}

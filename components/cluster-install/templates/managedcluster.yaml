@@ -1,4 +1,5 @@
-{{- if eq .Values.registrationMode "pull" }}
+{{- include "cluster.init" . }}
+{{- if or (eq .Values.registrationMode "pull") (eq (toString .Values.createManagedCluster) "true") }}
 ---
 apiVersion: cluster.open-cluster-management.io/v1
 kind: ManagedCluster
