@@ -161,7 +161,7 @@ assisted-service on `release-ocm-2.17` sets `featureSet: DevPreviewNoUpgrade` un
 include `CloudCredential` in the capabilities of TNF clusters (or use the default capability set).
 This affects both methods: it happens inside assisted-service.
 
-### F2. Day-2 nmstate NNCPs conflict with the OVN `br-ex` uplink (pre-existing, not in this change)
+### F2. Day-2 nmstate NNCPs conflict with the OVN `br-ex` uplink (pre-existing; fixed, not re-tested live)
 
 `config.networking` is read by both the install (NMStateConfig / ClusterInstance) and the day-2
 `nmstate` policy, which renders NNCPs (`nmstate-ethernet-*`, `nmstate-host-<host>`,
@@ -179,9 +179,17 @@ not affected. Anyone following the cluster-install docs, which put install netwo
 `config.networking`, gets these NNCPs on every reboot-prone cluster. The SiteConfig test runs set
 `nmstate: 'false'` on the cluster to avoid this.
 
-**Recommendation (needs a decision):** have the nncp policy skip interfaces, routes and DNS that the
-install already configured (for example, only render NNCPs for interfaces flagged `day2: true`, or
-skip the interface that carries the machine network), and document the interaction.
+**Fix (agreed, implemented):** the nncp policy now works out the uplink (the interface of the
+default route) and skips it, its VLAN base and bond ports, routes through it, and DNS. Everything
+else (storage bonds, VLANs, OVS bridges, OVN mappings) is still rendered, and `day2: true|false`
+overrides per item. Covered by `TestNNCP_SkipsBrExUplink`, which fails on the old template. The
+baremetal example gains a day-2 storage bond and VLAN, so e2e still covers bond, VLAN, options and
+per-host NNCPs. Not yet re-tested on hardware. NNCPs already created for an uplink are not pruned:
+delete them by hand. Documented in `policies/stable/nmstate/README.md`.
+
+Also noticed: `clustersets/_example.yaml` defines an OVS bridge named `br-ex` with port `bond0`,
+which re-declares OVN's own bridge. It is left unchanged here; it should probably use another
+bridge name for localnet examples.
 
 ### F3. argocd-agent client private key in a hub ConfigMap (security, for review)
 
