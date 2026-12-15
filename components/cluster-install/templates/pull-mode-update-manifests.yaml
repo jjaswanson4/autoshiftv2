@@ -167,7 +167,8 @@ spec:
                             command: ["/bin/bash"]
                             args:
                               - -xc
-                              - while ! oc apply --server-side=true -f /data/import.yaml; do sleep 5; done
+                              # after import, drop the bootstrap credentials and this Job's cluster-admin binding
+                              - while ! oc apply --server-side=true -f /data/import.yaml; do sleep 5; done; oc delete configmap spoke-config -n import-hub --ignore-not-found; oc delete clusterrolebinding spoke-config --ignore-not-found
                             volumeMounts:
                               - name: spoke-config
                                 mountPath: /data

@@ -864,7 +864,16 @@ labels as usual.
 | 1 | configure-bmcs: hub ingress CA and Ironic cert into the BMC trust stores (`deployCertsToBMCs`), then unpause the BMHs |
 | 2 | patch-bmh: set the BMH image URL from the InfraEnv ISO |
 | 4 | configure-bmc-boot: waits for every agent to register (the discovery ISO is running), then ejects virtual media and sets a continuous boot-from-disk override |
-| 5 | auto-approve agents once every host has registered (`autoApproveHosts`; pins the install disk from `rootDeviceHints`); pull mode: update-agents / update-manifests; argocd-agent registration (`argocdAgent`) |
+| 5 | auto-approve agents once every host has registered (`autoApproveHosts`; pins the install disk from `rootDeviceHints`); pull mode: update-agents / update-manifests; argocd-agent registration (`argocdAgent`); two-node fencing credentials (`fencing`) |
+| 6 | scrub-install-credentials (pull mode or `argocdAgent`): waits for the install to complete, then removes the credential entries from the install manifests ConfigMaps (see below) |
+
+Install manifests can only come from ConfigMaps (`manifestsConfigMapRefs`). Pull mode therefore
+puts the klusterlet bootstrap credentials in one (`import-configmap.yaml`), and `argocdAgent` puts
+the agent's client certificate and private key in another (`argocd-agent-client-tls.yaml`).
+assisted-service only reads them to build the install. Once the AgentClusterInstall reports
+`Completed`, the wave-6 Job deletes those entries, so the hub keeps the key only in the
+cert-manager Secret. On the spoke, the pull-mode import Job deletes its `spoke-config` ConfigMap
+and its cluster-admin ClusterRoleBinding after the import manifests are applied.
 
 The Application syncs automatically (`selfHeal: true`, `prune: false`) and retries with backoff.
 Install-step Jobs run once. After a chart upgrade, their pod template differences are ignored (Job

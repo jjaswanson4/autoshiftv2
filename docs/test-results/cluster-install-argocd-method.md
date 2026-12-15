@@ -191,19 +191,19 @@ Also noticed: `clustersets/_example.yaml` defines an OVS bridge named `br-ex` wi
 which re-declares OVN's own bridge. It is left unchanged here; it should probably use another
 bridge name for localnet examples.
 
-### F3. argocd-agent client private key in a hub ConfigMap (security, for review)
+### F3. Install credentials left in hub ConfigMaps (security; fixed)
 
-assisted-service only accepts extra install manifests from ConfigMaps (`manifestsConfigMapRefs`),
-so the agent Job writes the spoke's client certificate **and private key** into the plain
-ConfigMap `<cluster>-argocd-agent-manifests` in the cluster namespace on the hub. The hub also keeps
-the key in the cert-manager Secret `<agent>-agent-client-tls`, which is the expected place.
-Anyone who can read ConfigMaps in the cluster namespace can impersonate that agent to the
-principal. Pull mode's `<cluster>-import` ConfigMap has the same property for the klusterlet
-bootstrap credentials, inherited from the chart.
+assisted-service only accepts extra install manifests from ConfigMaps (`manifestsConfigMapRefs`).
+So the agent Job put the spoke's client certificate **and private key** in
+`<cluster>-argocd-agent-manifests`, and pull mode put the klusterlet bootstrap credentials in the
+import ConfigMap. Both stayed on the hub after install. On the spoke, the pull-mode `spoke-config`
+ConfigMap and its cluster-admin ClusterRoleBinding were also left behind.
 
-**Options:** delete the ConfigMap (or blank the key) once the cluster is installed; or deliver the
-key after install through a policy or ManifestWork from the Secret instead of as an install
-manifest; or at minimum restrict ConfigMap read in cluster namespaces.
+**Fix:** a wave-6 Job (`<cluster>-scrub-install-credentials`) waits for the AgentClusterInstall
+to report `Completed`, then removes `argocd-agent-client-tls.yaml` and `import-configmap.yaml`
+from every referenced manifests ConfigMap. If the agent Job is re-run after install, it removes
+the key itself. The spoke import Job deletes its ConfigMap and ClusterRoleBinding once the
+import manifests are applied. Live verification: see the TNF rerun below.
 
 ### Bugs found and fixed during testing
 

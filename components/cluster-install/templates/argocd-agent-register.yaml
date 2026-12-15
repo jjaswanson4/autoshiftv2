@@ -387,6 +387,16 @@ spec:
                                     fieldPath: metadata.namespace
               CMEOF
 
+              # Re-run against an installed cluster: the key is no longer needed in the ConfigMap
+              # (the scrub-install-credentials Job removes it after a normal install).
+              for aci in $(oc get agentclusterinstall -n "$CLUSTER_NAMESPACE" -oname); do
+                if [ "$(oc get "$aci" -n "$CLUSTER_NAMESPACE" -o jsonpath='{.status.conditions[?(@.type=="Completed")].status}')" = "True" ]; then
+                  oc patch configmap "${CLUSTER_NAME}-argocd-agent-manifests" -n "$CLUSTER_NAMESPACE" --type json \
+                    -p '[{"op":"remove","path":"/data/argocd-agent-client-tls.yaml"}]' >/dev/null
+                  echo "Cluster already installed: removed the client key from ${CLUSTER_NAME}-argocd-agent-manifests"
+                fi
+              done
+
               # --- Step 6: Patch ACI to append manifests ConfigMap ---
               echo "Patching AgentClusterInstall to add argocd-agent manifests..."
               for aci in $(oc get agentclusterinstall -n "$CLUSTER_NAMESPACE" -oname); do
