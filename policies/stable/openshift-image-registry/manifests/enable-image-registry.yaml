@@ -49,6 +49,9 @@ object-templates-raw: |
         logLevel: Normal
         rolloutStrategy: {{hub index .ManagedClusterLabels "autoshift.io/imageregistry-rollout-strategy" | default "Recreate" hub}}
         operatorLogLevel: Normal
+        {{hub- if eq (index .ManagedClusterLabels "autoshift.io/imageregistry-default-route" | default "") "true" hub}}
+        defaultRoute: true
+        {{hub- end hub}}
         requests:
           read:
             maxWaitInQueue: 0s

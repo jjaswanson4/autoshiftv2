@@ -1359,6 +1359,7 @@ Move each to the field shown.
 | `imageregistry-pvc-storage-class` | string            |                           | Example `ocs-storagecluster-ceph-rbd` |
 | `imageregistry-pvc-volume-mode`   | string            | `Filesystem`              | Example `Block` or `Filesystem` |
 | `imageregistry-rollout-strategy`  | string            | `Recreate`                | Example `RollingUpdate` if at least 2 or `Recreate` if only 1 |
+| `imageregistry-default-route`    | bool              | unset                     | `'true'` sets `defaultRoute: true` on the registry config. Unset leaves the field alone |
 
 ### OpenShift DNS
 
