@@ -3224,6 +3224,7 @@ hubClusterSets:
       imageregistry-pvc-storage-class: ocs-storagecluster-ceph-rbd
       imageregistry-pvc-volume-mode: Block       # 'Block' or 'Filesystem'
       imageregistry-rollout-strategy: RollingUpdate  # 'RollingUpdate' (2+ replicas) or 'Recreate'
+      imageregistry-default-route: 'false'       # 'true' exposes the registry on the default route (push/pull from outside)
 
       # =======================================================================
       # Kubernetes NMState Operator
