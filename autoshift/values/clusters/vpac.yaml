@@ -12,6 +12,18 @@ clusters:
       # Platform Prometheus/Alertmanager on ODF instead of emptyDir (config.clusterMonitoring)
       cluster-monitoring: 'true'
     config:
+      # Operator version pins (2026-12-15): OperatorPolicy approves only these CSVs, so z-stream
+      # upgrades happen in declared windows, never unattended (12-14 21:18Z ptp-operator auto-upgrade
+      # rolled linuxptp-daemon and both relays lost SV). Bump deliberately, with Houston watching.
+      virt:
+        versions:
+        - kubevirt-hyperconverged-operator.v4.22.18
+      local-storage:
+        versions:
+        - local-storage-operator.v4.22.0-202612081239
+      nmstate:
+        versions:
+        - kubernetes-nmstate-operator.4.22.0-202612090832
       # Platform monitoring storage. Measured 2026-12-12: ~23.1k samples/s per replica, 1.46 B/sample
       # in compacted blocks, ~3.4 GB/day of blocks, so 15 days is ~51 GB plus ~2 GB WAL/head.
       # 100Gi per replica with a 85GB size cap leaves room for compaction and series growth. RBD
@@ -46,6 +58,8 @@ clusters:
       # lean 1.5 and may burst to 2. This is the full StorageCluster spec (passthrough replaces the
       # label-built one, so the odf-ocs-storage-* labels don't apply here).
       odf:
+        versions:
+        - odf-operator.v4.22.12-rhodf
         # Ceph public network on Multus (odf-multus on vpac-ha): macvlan on eno8403 (native VLAN 30),
         # whereabouts hands pods .64-.254; .0/26 holds the gateway (.1) and the node shims (.41-.43,
         # see networking.odf-public-shim). No cluster network: same NIC, no added bandwidth.
@@ -254,6 +268,8 @@ clusters:
       # three), created by hand: openshift-workload-availability/bmc-creds with keys --username and
       # --password. The vpac nodes need tcp/443 to the iDRAC VLAN 19 (lab firewall rule 10).
       far:
+        versions:
+        - fence-agents-remediation.v0.8.2
         secretsMode: external
         sharedSecretName: bmc-creds
         templates:
@@ -275,6 +291,8 @@ clusters:
       # Node Health Check (nhc on vpac-ha): one
       # control-plane NodeHealthCheck for all three nodes, maxUnhealthy 1 for etcd quorum.
       nhc:
+        versions:
+        - node-healthcheck-operator.v0.12.2
         templates:
           - name: nhc-control-plane
             spec:
@@ -291,6 +309,8 @@ clusters:
                 name: far-redfish
                 namespace: openshift-workload-availability
       ptp:
+        versions:
+        - ptp-operator.v4.22.0-202612081239
         operatorConfig:
           daemonNodeSelector:
             node-role.kubernetes.io/master: ''
