@@ -1,7 +1,11 @@
 # Proposal: two-node topologies (TNA / TNF) in cluster-install
 
 **Status: implemented** on `feat/two-node-topologies` (see `docs/cluster-install.md`, "Two-node topologies",
-and `docs/test-results/cluster-install-argocd-method.md`). The research below is unchanged. Findings are from upstream `main` as of 2026-12-14 (see
+and `docs/test-results/cluster-install-argocd-method.md`). The research below is unchanged. Two
+updates from testing: SiteConfig still has no native TNF fields, but AutoShift's ClusterInstance
+template adds the BMAC fencing annotation to each BareMetalHost, which works because SiteConfig
+BMHs are BMAC-managed (rendered, not installed live). And MCE 2.17.x forces
+`DevPreviewNoUpgrade` on TNF installs. Findings are from upstream `main` as of 2026-12-14 (see
 [Sources](#sources)). Not checked: which ACM/MCE release first shipped each piece.
 
 ## Summary

@@ -4,13 +4,19 @@
 # Two control-plane nodes, no arbiter; Pacemaker fences a failed node through its Redfish BMC.
 # OCP 4.22+ (GA). 4.20-4.21 install as TechPreviewNoUpgrade and can't be upgraded.
 #
-# Only with clusterInstall.method: argocd. SiteConfig has no TNF support.
+# Shown with clusterInstall.method: argocd (tested live). siteconfig renders it too (BMAC builds the
+# fencing credentials) but was not installed live.
+#
+# MCE 2.17.x forces featureSet DevPreviewNoUpgrade on TNF installs (never upgradable; fixed upstream).
+# If you restrict capabilities (baselineCapabilitySet: None), add CloudCredential or the install
+# hangs in finalizing. Evaluation only on MCE 2.17.
 #
 # Hub prerequisite: acm-provisioning-tnf: 'true' on the hub clusterset. That turns on
 # TNF_CLUSTERS_SUPPORT in assisted-service through an UNSUPPORTED env override (off by default).
 #
-# clusterInstall.fencing: true adds bmac.agent-install.openshift.io/create-fencing-credentials-secret
-# to each BareMetalHost; BMAC builds the fencing credentials from the host's BMC address and secret.
+# clusterInstall.fencing: true gives each control-plane Agent fencing credentials built from the
+# host's BMC address and BMC secret (argocd method: the chart's fencing-credentials Job; siteconfig
+# method: BMAC, via the create-fencing-credentials-secret BMH annotation).
 # See docs/proposals/two-node-topologies.md and docs/cluster-install.md ("Two-node topologies").
 # ==============================================================================
 

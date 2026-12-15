@@ -960,8 +960,8 @@ Background and upstream status: `docs/proposals/two-node-topologies.md`.
 
 | Topology | How to configure | SiteConfig method | ArgoCD method |
 |---|---|---|---|
-| **Two-node arbiter (TNA)**, OCP 4.19+ | `controlPlaneAgents: 2`, two `role: master` hosts, one `role: arbiter` host | Supported: the ClusterInstance gets `clusterType: HighlyAvailableArbiter` | Supported: the AgentClusterInstall gets `provisionRequirements.arbiterAgents` |
-| **Two-node fencing (TNF)**, OCP 4.22+ (4.20–4.21: TechPreviewNoUpgrade) | `controlPlaneAgents: 2`, two `role: master` hosts, `clusterInstall.fencing: true`, Redfish BMCs | Not supported by SiteConfig (see below) | Supported |
+| **Two-node arbiter (TNA)**, OCP 4.19+ | `controlPlaneAgents: 2`, two `role: master` hosts, one `role: arbiter` host | Rendered: the ClusterInstance gets `clusterType: HighlyAvailableArbiter` (live install blocked by hardware boot handling on the test SNUCs) | Supported and tested: the AgentClusterInstall gets `provisionRequirements.arbiterAgents` |
+| **Two-node fencing (TNF)**, OCP 4.22+ (4.20–4.21: TechPreviewNoUpgrade) | `controlPlaneAgents: 2`, two `role: master` hosts, `clusterInstall.fencing: true`, Redfish BMCs | Rendered: BMAC builds fencing credentials from the BMH annotation (not tested live) | Supported and tested: the chart's `fencing-credentials` Job sets them |
 
 TNA details:
 
@@ -972,11 +972,24 @@ TNA details:
 
 TNF details:
 
-- Pacemaker on the two control-plane nodes fences a failed peer through its BMC.
-  `clusterInstall.fencing: true` adds `bmac.agent-install.openshift.io/create-fencing-credentials-secret`
-  to each BareMetalHost. BMAC then builds the Agent's fencing credentials from the host's BMC address
-  and credentials Secret.
+- Pacemaker on the two control-plane nodes fences a failed peer through its BMC. Each control-plane
+  Agent needs `spec.fencingCredentialsSecretRef`, a Secret holding the BMC `address`, `username`,
+  `password` and `certificateVerification`. With `clusterInstall.fencing: true`:
+  - **SiteConfig method:** the BareMetalHosts are BMAC-managed, so they get
+    `bmac.agent-install.openshift.io/create-fencing-credentials-secret` and BMAC builds the Secret
+    from the BMH's BMC address and credentials Secret.
+  - **ArgoCD method:** the chart does not hand BareMetalHosts to BMAC, so that annotation would do
+    nothing. A wave-5 Job (`<cluster>-fencing-credentials`) does the same work: it matches each
+    control-plane Agent by boot MAC, writes `<agent>-fencing-credentials`, and sets the ref. The BMC
+    username and password are copied as base64 and never decoded or logged.
+  - `certificateVerification` follows the BMH's `disableCertificateVerification` (default `Disabled`).
+- The BMC address is used as-is (for example `redfish-virtualmedia+https://10.0.0.20/redfish/v1/Systems/1`).
+  cluster-etcd-operator takes the host, port (443/80 from the scheme if omitted) and systems path from it.
 - Fencing needs Redfish (`bmcPrefix` containing `redfish`). IPMI is rejected.
+- **MCE 2.17.x:** assisted-service forces `featureSet: DevPreviewNoUpgrade` on TNF installs, so the
+  cluster can never be upgraded (fixed upstream for 4.22 GA). With `baselineCapabilitySet: None`,
+  also enable `CloudCredential`, or the install hangs in `finalizing`. Use TNF on MCE 2.17 for
+  evaluation only.
 - **Hub prerequisite:** set `acm-provisioning-tnf: 'true'` on the hub clusterset. assisted-service ships
   with `TNF_CLUSTERS_SUPPORT=false`. This label turns it on through the AgentServiceConfig
   `unsupported.agent-install.openshift.io/assisted-service-configmap` override, which Red Hat does
