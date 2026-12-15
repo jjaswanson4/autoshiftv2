@@ -285,8 +285,8 @@ Prints one error per line.
 {{- $validCiKeys := list "createCluster" "platform" "baseDomain" "openshiftVersion" "cpuArch" "clusterImageSet" "openshiftChannel" "controlPlaneAgents" "workerAgents" "apiVip" "ingressVip" "mastersSchedulable" "cpuPartitioning" "fips" "installAttemptsLimit" "pullSecretRef" "bmcCredentialRef" "bmcEndpoint" "secretSourceNamespace" "sshPublicKey" "sshPublicKeyRef" "ntpSources" "klusterletAddons" "method" "argocd" "fencing" }}
 {{- $validHostKeys := list "role" "bmcIP" "bmcPrefix" "bmcEndpoint" "bmcCredentialRef" "bootMACAddress" "primaryMac" "rootDeviceHints" "interfaces" "networking" "bootMode" }}
 {{- $validNetworkingKeys := list "clusterNetwork" "machineNetwork" "serviceNetwork" "interfaces" "routes" "dns" "ovsBridges" "ovnMappings" "nodeSelector" }}
-{{- $validInterfaceKeys := list "type" "name" "state" "mode" "mtu" "mac" "miimon" "options" "ports" "ipv4" "ipv6" "id" "base" }}
-{{- $validRouteKeys := list "destination" "gateway" "interface" "metric" "tableId" }}
+{{- $validInterfaceKeys := list "type" "name" "state" "mode" "mtu" "mac" "miimon" "options" "ports" "ipv4" "ipv6" "id" "base" "day2" }}
+{{- $validRouteKeys := list "destination" "gateway" "interface" "metric" "tableId" "day2" }}
 {{- $validSshRefKeys := list "name" "key" "namespace" }}
 {{- $validAwsKeys := list "region" "credentialRef" "sshPrivateKeyRef" "sshPublicKey" "sshKeyRef" "fips" "networkType" "controlPlane" "workers" }}
 {{- $validAwsCpKeys := list "instanceType" "rootVolume" }}
