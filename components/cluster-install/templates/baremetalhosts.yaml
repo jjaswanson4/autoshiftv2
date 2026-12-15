@@ -22,10 +22,6 @@ metadata:
 {{- end }}
     bmac.agent-install.openshift.io/infraenv-name: {{ $.Values.clusterName | quote }}
     bmac.agent-install.openshift.io/hostname: {{ .hostname | quote }}
-{{- if eq (toString ($.Values.fencing | default "false")) "true" }}
-    # Two-Node Fencing: BMAC builds the Agent's fencing credentials from this BMH's BMC address and secret
-    bmac.agent-install.openshift.io/create-fencing-credentials-secret: "true"
-{{- end }}
     bmac.agent-install.openshift.io/role: {{ .role | quote }}
 {{- if or (and (eq ($.Values.deployCertsToBMCs | default "false") "true") (not $.Values.clusterCurator)) (ne ($.Values.baremetalHostPaused | default "true") "false") }}
     baremetalhost.metal3.io/paused: ""
