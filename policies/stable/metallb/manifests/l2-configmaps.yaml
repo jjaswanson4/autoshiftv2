@@ -14,3 +14,12 @@ metadata:
   namespace: '{{hub $.PolicyMetadata.namespace hub}}'
 data:
   adv: YXBpVmVyc2lvbjogbWV0YWxsYi5pby92MWJldGExCmtpbmQ6IEwyQWR2ZXJ0aXNlbWVudAptZXRhZGF0YToKICBuYW1lOiBtYXJnbwogIG5hbWVzcGFjZTogbWV0YWxsYi1zeXN0ZW0Kc3BlYzoKICBpcEFkZHJlc3NQb29sczoKICAgIC0gbWFyZ28K
+---
+# Houston hub: announce the 'houston-hub' pool in L2 mode. Select with metallb-l2-N: houston-hub.
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: l2-houston-hub
+  namespace: '{{hub $.PolicyMetadata.namespace hub}}'
+data:
+  adv: YXBpVmVyc2lvbjogbWV0YWxsYi5pby92MWJldGExCmtpbmQ6IEwyQWR2ZXJ0aXNlbWVudAptZXRhZGF0YToKICBuYW1lOiBob3VzdG9uLWh1YgogIG5hbWVzcGFjZTogbWV0YWxsYi1zeXN0ZW0Kc3BlYzoKICBpcEFkZHJlc3NQb29sczoKICAgIC0gaG91c3Rvbi1odWIK

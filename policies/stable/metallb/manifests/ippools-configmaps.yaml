@@ -32,3 +32,13 @@ metadata:
   namespace: '{{hub $.PolicyMetadata.namespace hub}}'
 data:
   adv: YXBpVmVyc2lvbjogbWV0YWxsYi5pby92MWJldGExCmtpbmQ6IElQQWRkcmVzc1Bvb2wKbWV0YWRhdGE6CiAgbmFtZTogbWFyZ28KICBuYW1lc3BhY2U6IG1ldGFsbGItc3lzdGVtCnNwZWM6CiAgYWRkcmVzc2VzOgogICAgLSAxOTIuMTY4LjEwNy4yMjAtMTkyLjE2OC4xMDcuMjI0Cg==
+---
+# Houston hub: LoadBalancer addresses on the Hub Cluster VLAN (172.16.12.201-172.16.12.220; outside the
+# FortiGate DHCP scope .50-.200, reserved in NetBox). Used by hosted control planes (vpac-hcp). Select with metallb-ippool-N: houston-hub.
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: ippool-houston-hub
+  namespace: '{{hub $.PolicyMetadata.namespace hub}}'
+data:
+  adv: YXBpVmVyc2lvbjogbWV0YWxsYi5pby92MWJldGExCmtpbmQ6IElQQWRkcmVzc1Bvb2wKbWV0YWRhdGE6CiAgbmFtZTogaG91c3Rvbi1odWIKICBuYW1lc3BhY2U6IG1ldGFsbGItc3lzdGVtCnNwZWM6CiAgYWRkcmVzc2VzOgogICAgLSAxNzIuMTYuMTIuMjAxLTE3Mi4xNi4xMi4yMjAK
